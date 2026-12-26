@@ -189,6 +189,14 @@ namespace DocxDiff.WordReview
             Assert(new SeenStore(dir, revisions).Load().Count == 0, "Cross-report marker");
             Reject<ArgumentException>(() => left.Set("unknown", true));
             Assert(File.ReadAllText(Path.Combine(dir, full.Key + ".txt")).Trim() == two, "Extra persisted data");
+            left.SetIntent(one, Intent.Keep);
+            right.SetIntent(two, Intent.Drop);
+            Assert(left.LoadIntents()[one] == Intent.Keep && right.LoadIntents()[two] == Intent.Drop,
+                "Independent choices in overlapping windows");
+            Assert(!left.SetIntent(one, Intent.None).ContainsKey(one) && left.Load().SetEquals(new[] { two }),
+                "Withdraw choice independently of seen status");
+            Assert(new SeenStore(dir, revisions).LoadIntents().Count == 0, "Choices belong to one report");
+            Reject<ArgumentException>(() => left.SetIntent("unknown", Intent.Keep));
 
             var window = new FakeWindow { Path = result, Body = "evaluated at 298 K.\rControl at 4 K.\r" };
             using (var pane = new ReviewPane(cli, window, dir))
@@ -229,6 +237,33 @@ namespace DocxDiff.WordReview
                 pane.unread.IsChecked = pane.risks.IsChecked = false;
                 pane.list.SelectedIndex = 0;
                 Assert(pane.Selected.Target != null, "Navigation test has a target");
+                var selected = pane.Selected;
+                var savedCount = pane.marked.Count;
+                pane.ChooseIntent(Intent.Keep);
+                pane.Drain();
+                Assert(pane.Choice(selected) == Intent.Keep && pane.marked.Count == savedCount, "Keep without marking read");
+                pane.ChooseIntent(Intent.Drop);
+                pane.Drain();
+                Assert(pane.Choice(selected) == Intent.Drop, "Replace intention");
+                window.Saved = false;
+                pane.ObserveCurrent();
+                pane.ChooseIntent(Intent.Keep);
+                Assert(!pane.seen.IsEnabled && !pane.locate.IsEnabled && pane.Choice(selected) == Intent.Drop && !pane.Busy,
+                    "Unsaved report is temporarily read-only");
+                window.Saved = true;
+                pane.ObserveCurrent();
+                pane.Drain();
+                Assert(pane.Choice(pane.Selected) == Intent.Drop && pane.seen.IsEnabled && pane.locate.IsEnabled, "Resume after save");
+                pane.ChooseIntent(Intent.Drop);
+                pane.Drain();
+                Assert(pane.Choice(pane.Selected) == Intent.None, "Clear intention");
+                window.Path = proposal;
+                pane.ObserveCurrent();
+                pane.Drain();
+                Assert(pane.report != null && pane.analysis.Paths.Last() == proposal && pane.marked.Count == 0, "Refresh after Save As");
+                window.Path = result;
+                pane.ObserveCurrent();
+                pane.Drain();
                 window.Saved = false;
                 pane.Act(true);
                 Assert(pane.report == null && window.Selections == 1, "Unsaved item");

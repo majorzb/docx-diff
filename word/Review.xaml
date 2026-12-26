@@ -215,7 +215,15 @@
     <Grid x:Name="Reader" Grid.Column="1" Background="#FAF9F6">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="Article" MaxWidth="735" Margin="46,36,46,42"/>
+        <StackPanel>
+          <StackPanel x:Name="Article" MaxWidth="735" Margin="46,36,46,42"/>
+          <WrapPanel x:Name="IntentBar" HorizontalAlignment="Center" Margin="8,0,8,20"
+                     ToolTip="记录自己的意向，再点一次可清除。不会修改文稿或改变复核结果。">
+            <TextBlock Text="我的意向" Foreground="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button x:Name="Keep" Style="{StaticResource Quiet}" Content="拟采纳" Foreground="{StaticResource Green}" Margin="0,0,6,0"/>
+            <Button x:Name="Drop" Style="{StaticResource Quiet}" Content="拟放弃"/>
+          </WrapPanel>
+        </StackPanel>
       </ScrollViewer>
       <Border Grid.Row="1" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
         <DockPanel x:Name="Footer" Margin="24,13" LastChildFill="False">

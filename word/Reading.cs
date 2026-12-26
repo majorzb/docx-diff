@@ -15,11 +15,11 @@ namespace DocxDiff.WordReview
         public string StateColor { get; private set; }
         public string Ink { get; private set; }
 
-        public IndexRow(Card card, bool seen)
+        public IndexRow(Card card, bool seen, Intent intent = Intent.None)
         {
             var finding = card.Data as ReportData.Finding;
             var change = card.Data as ReportData.Change;
-            Caption = (seen ? "✓  " : "") + card.Place + "  ·  " +
+            Caption = (seen ? "✓  " : "") + (intent == Intent.Keep ? "拟采纳  " : intent == Intent.Drop ? "拟放弃  " : "") + card.Place + "  ·  " +
                 (card.Pending ? "未决修订" : Review.Label(card.Data.category));
             State = (card.Risk ? "●  " : "") + (card.Pending ? "待处理" : Review.Label(
                 finding == null ? change.operation : finding.status));
@@ -92,9 +92,14 @@ namespace DocxDiff.WordReview
             Find<Button>("Previous").IsEnabled = list.SelectedIndex > 0;
             Find<Button>("Next").IsEnabled = card != null && list.SelectedIndex < shown.Count - 1;
             Text("Position", card == null ? "0 / 0" : (list.SelectedIndex + 1) + " / " + shown.Count);
-            seen.IsEnabled = card != null;
+            seen.IsEnabled = card != null && !stale;
             seen.Content = card != null && marked.Contains(card.Id) ? "✓  已看" : "标记已看";
-            locate.IsEnabled = card != null && card.Target != null;
+            locate.IsEnabled = card != null && card.Target != null && !stale;
+            Show("IntentBar", card != null);
+            Find<FrameworkElement>("IntentBar").IsEnabled = !stale;
+            var choice = Choice(card);
+            Find<Button>("Keep").Content = choice == Intent.Keep ? "✓  拟采纳" : "拟采纳";
+            Find<Button>("Drop").Content = choice == Intent.Drop ? "✓  拟放弃" : "拟放弃";
             article.Children.Clear();
             if (scroll) Find<ScrollViewer>("Page").ScrollToTop();
             if (card == null)

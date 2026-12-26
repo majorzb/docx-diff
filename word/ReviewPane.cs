@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace DocxDiff.WordReview
 {
-    // One WPF surface, hosted either directly or through the VSTO WinForms adapter.
+    // One WPF surface for standalone, COM and VSTO hosts.
     internal sealed partial class ReviewPane : IDisposable
     {
         public readonly Grid View;
@@ -30,6 +30,9 @@ namespace DocxDiff.WordReview
         private Review report;
         private SeenStore store;
         private HashSet<string> marked = new HashSet<string>();
+        private Dictionary<string, Intent> intents = new Dictionary<string, Intent>();
+        private DateTime lastWrite;
+        private bool stale;
         private List<Card> shown = new List<Card>();
         private CancellationTokenSource work;
         private bool disposed, narrow, showIndex, filtering;
@@ -86,6 +89,8 @@ namespace DocxDiff.WordReview
             OnClick("Next", delegate { MoveBy(1); });
             OnClick("Seen", delegate { Act(false); });
             OnClick("Locate", delegate { Act(true); });
+            OnClick("Keep", delegate { ChooseIntent(Intent.Keep); });
+            OnClick("Drop", delegate { ChooseIntent(Intent.Drop); });
             query.TextChanged += delegate { Show("Placeholder", query.Text.Length == 0); Filter(); };
             foreach (var filter in new[] { unread, risks })
             {
@@ -133,6 +138,8 @@ namespace DocxDiff.WordReview
             analysis = null;
             store = null;
             marked.Clear();
+            intents.Clear();
+            stale = false;
             shown.Clear();
             list.ItemsSource = null;
             article.Children.Clear();

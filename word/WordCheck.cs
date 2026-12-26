@@ -132,6 +132,18 @@ namespace DocxDiff.WordReview
                     locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Drain(pane);
                     Check(first.Selection.Text == "evaluated", "three-draft pane selection");
+                    doc.Range(0, 0).InsertBefore("Test ");
+                    pane.ObserveCurrent();
+                    Check(!locate.IsEnabled && !((Button)pane.View.FindName("Seen")).IsEnabled, "dirty document invalidates actions");
+                    doc.Save();
+                    pane.ObserveCurrent();
+                    Check(pane.Busy, "save starts a new analysis");
+                    Drain(pane);
+                    Check(((Button)pane.View.FindName("Seen")).IsEnabled, "resume saved analysis");
+                    Save(doc, Path.Combine(dir, "另存稿.docx"));
+                    pane.ObserveCurrent();
+                    Drain(pane);
+                    Check(((TextBlock)pane.View.FindName("Title")).Text.Contains("另存稿.docx"), "refresh Save As with new title");
                 }
                 Check(doc.Saved, "final selection leaves document saved");
             }

@@ -225,6 +225,11 @@ namespace DocxDiff.WordReview
                         pair.Value.Dispose();
                     }
                 if (panes.Count == 0) timer.Stop();
+                else
+                {
+                    var entry = Active();
+                    if (entry != null && entry.Task.Visible) entry.Content.Pane.ObserveCurrent();
+                }
             }
             catch (COMException) { } // Busy or modal Word, retry on the next tick.
             catch (InvalidComObjectException) { }
