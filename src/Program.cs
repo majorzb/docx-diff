@@ -12,6 +12,8 @@ const string usage = """
     三稿默认 final，--base-view / --suggestion-view / --result-view 可选 original 或 final
     三稿复核返回 0 表示无待复核项，1 表示有待复核项，2 表示出错
     docx-diff revisions 修订稿.docx [--out 目录] [--json]
+    docx-diff suggest prepare|preview|apply ...  导出可改写段落、预览结构化建议或将所选建议另存为新副本
+    docx-diff suggest --help  显示结构化建议用法
     --view markup|original|final  两稿修订视图（默认 markup），可用 --before-view / --after-view 分别指定
     docx-diff 正文.docx --references [--si 补充材料.docx] [--json]
     --risks 仅列出需要核查的数值、格式、公式、引用和表格等变化
@@ -44,6 +46,7 @@ try
         NewLine = "\n",
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
     };
+    if (args[0]=="suggest") return SuggestOptions.Run(args,serializer);
     if (args[0]=="verify")
     {
         var verify=new VerifyOptions(args);

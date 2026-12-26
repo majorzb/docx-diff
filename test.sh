@@ -4,12 +4,12 @@ cd "$(dirname "$0")"
 export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$PWD/.tools/bundle"
 case ${1:-all} in
   all)
-    for suite in basic complex word styles objects numbering research tables revisions verify; do
+    for suite in basic complex word styles objects numbering research tables revisions verify suggest; do
       printf '\n== %s ==\n' "$suite"
       "tests/$suite.sh"
     done
     ;;
-  basic|complex|word|styles|objects|numbering|research|tables|revisions|verify)
+  basic|complex|word|styles|objects|numbering|research|tables|revisions|verify|suggest)
     suite=$1
     shift
     exec "tests/$suite.sh" "$@"
@@ -19,7 +19,7 @@ case ${1:-all} in
     exec tests/history/run.sh "$@"
     ;;
   *)
-    echo '用法 ./test.sh [all|basic|complex|word|styles|objects|numbering|research|tables|revisions|verify|history]' >&2
+    echo '用法 ./test.sh [all|basic|complex|word|styles|objects|numbering|research|tables|revisions|verify|suggest|history]' >&2
     exit 2
     ;;
 esac

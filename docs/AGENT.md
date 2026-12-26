@@ -91,3 +91,38 @@ jq -c '.items[] | select(.status!="accepted" or (.risks|length)>0)' "$work/verif
 ```
 
 三稿 JSON 单独使用 1.0 格式。按 `base`、`suggestion`、`result` 的文件摘要和视图核对输入。默认全部使用 `final` 视图。每组分别看 `parts`，文字和格式独立核对。额外修改不代表错误，无法确定的项目不要猜测。返回 1 表示有待复核项，2 表示失败。
+
+## 结构化建议
+
+`suggest prepare` 只导出可处理的普通正文段落及片段。用户选择对外分享之前，请先检查文件，导出的文字可能含私密内容。导出不自动发送给任何服务。
+
+```bash
+./docx-diff suggest prepare "基准稿.docx" --out "$work/上下文.json"
+./docx-diff suggest preview "基准稿.docx" "建议.json" --protect "保护清单.json" > "$work/预览.json"
+jq '.items[] | {edit,eligible,block,risk}' "$work/预览.json"
+```
+
+建议文件使用 `docx-diff.suggestions/1`。从上下文原样带回 `baseSha256`，替换下面的占位值。建议编号在同一文件内唯一。正文直接段落从 1 开始编号，`start` 是原段落从 0 开始的 UTF-16 偏移。每条建议必须落在一个 `editable` 片段内。不要自行纠正原文或推算模糊位置。空的替换文字表示删除。
+
+```json
+{
+  "schemaVersion": "docx-diff.suggestions/1",
+  "baseSha256": "填入上下文中的摘要",
+  "author": "建议者",
+  "protectedRanges": [{"paragraph": 1, "start": 27, "original": "298 K"}],
+  "suggestions": [
+    {"id":"word","paragraph":1,"start":13,"original":"calculated","replacement":"evaluated","reason":"改为较宽泛的评估措辞。"}
+  ]
+}
+```
+
+作者可另行保留 `docx-diff.protection/1` 清单，仅含 `schemaVersion`、`baseSha256` 和 `protectedRanges` 三个字段。预览和另存时使用同一份 `--protect` 清单，程序会同时检查两组保护范围。没有独立清单时可省略此参数。任何一处保护内容无法核对，整份建议都会停止处理。
+
+只把人已确认的编号传给 `--select`，多个编号用逗号分隔。带上预览的 `planHash` 防止文件被调换。输出必须是新 DOCX 文件名。预览成功也可能有被拦截的条目，逐条读 `eligible` 和 `block`。建议命令成功返回 0，失败返回 2。
+
+```bash
+./docx-diff suggest apply "基准稿.docx" "建议.json" --protect "保护清单.json" \
+  --plan-hash "$(jq -r .planHash "$work/预览.json")" --select word --out "新副本.docx"
+```
+
+完成后比对基准稿和新副本。程序只修改选定的正文文字，保留原片段格式，不生成 Word 修订记录。跨片段修改、表格、域、已有修订、带保护的文档等请人工核对。外部直接返回的 DOCX 仍按两稿比较或三稿复核处理。
