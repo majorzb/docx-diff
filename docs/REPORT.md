@@ -34,7 +34,7 @@
 
 ## 风险提示
 
-两稿比较或 `revisions` 加 `--risks` 后只返回有提示的记录。可和 `--only`、`--section`、`--context` 组合，不与 `--numbers`、`--bookmarks`、`--references` 混用。三稿复核自动检查基准稿到结果稿的变化，保留全部判定。两种报告的 `risks` 均由 `code` 和 `message` 组成。已采纳的改动仍可能需要核对。
+两稿比较或 `revisions` 可选 `--risks` 仅看敏感项，或 `--include-risks` 在完整差异中附上提示。两者均可和 `--only`、`--section`、`--context` 组合。`--risks` 不与 `--numbers`、`--bookmarks`、`--references` 混用。三稿复核自动检查基准稿到结果稿的变化，保留全部判定。两种报告的 `risks` 均由 `code` 和 `message` 组成。已采纳的改动仍可能需要核对。
 
 | code | 关注内容 |
 | --- | --- |

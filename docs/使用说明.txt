@@ -43,6 +43,6 @@
 
 .\docx-diff.exe revisions "修订稿.docx" --out "修订对照"
 .\docx-diff.exe verify "基准稿.docx" "建议稿.docx" "结果稿.docx" --out "复核"
-两稿比较或 revisions 加 --risks 可单列敏感改动。三稿复核自动提示结果稿的风险，即使某项已采纳也请检查。
+两稿比较或 revisions 加 --risks 可单列敏感改动，加 --include-risks 可保留全部改动并附上提示。三稿复核自动提示结果稿的风险，即使某项已采纳也请检查。
 三稿复核默认按全部接受后的视图读取。打开“复核”中的 index.html 查看各项保存结果，verify.json 可供 Agent 读取。
 返回 1 表示有待复核项。结果稿仍有修订时，请同时查看全部拒绝与全部接受之间的变化。

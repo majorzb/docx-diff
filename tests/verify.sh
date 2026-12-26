@@ -205,4 +205,16 @@ rc=0
 test "$rc" = 1
 jq -e '.summary.format==1 and any(.changes[].styleChanges[]; .property=="加粗 [0,6)" and (.after|contains("关闭")))' "$tmp/off.json"
 pair inherit off 1 'any(.changes[].risks[];.code=="bold")'
+rc=0
+"$tool" "$tmp/old.docx" "$tmp/both.docx" --include-risks --view final --json > "$tmp/full" || rc=$?
+test "$rc" = 1
+jq -e '.summary.total==2 and .after.revisionMarkCount==0 and
+  any(.changes[];.risks==null) and any(.changes[].risks[]?;.code=="tableStructure")' "$tmp/full"
+rc=0
+"$tool" revisions "$tmp/pending.docx" --include-risks --json > "$tmp/marked" || rc=$?
+test "$rc" = 1
+jq -e '.before.revisionMarkCount>0 and .after.revisionMarkCount>0 and .summary.total>0' "$tmp/marked"
+rc=0
+"$tool" "$tmp/old.docx" "$tmp/both.docx" --include-risks --risks --json 2>/dev/null || rc=$?
+test "$rc" = 2
 echo 'Risk checks passed'

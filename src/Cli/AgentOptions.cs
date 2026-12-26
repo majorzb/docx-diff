@@ -9,6 +9,7 @@ internal sealed class AgentOptions
     public bool Check { get; private set; }
     public bool Numbers {get;private set;}
     public bool Risks {get;private set;}
+    private bool includeRisks;
     public bool Bookmarks {get;private set;}
     public bool References {get;private set;}
     public string? Supplement {get;private set;}
@@ -49,6 +50,7 @@ internal sealed class AgentOptions
                 case "--references": References=true; break;
                 case "--numbers": Numbers=true; break;
                 case "--risks": Risks=true; break;
+                case "--include-risks": includeRisks=true; break;
                 case "--bookmarks": Bookmarks=true; break;
                 case "--ignore-format": ignored.Add(ChangeCategory.Format); break;
                 case "--ignore-layout": ignored.Add(ChangeCategory.Layout); break;
@@ -68,6 +70,8 @@ internal sealed class AgentOptions
                 default: throw new ArgumentException("未知选项 "+option);
             }
         }
+        if (includeRisks && (Risks || References))
+            throw new ArgumentException("--include-risks 不能与 --risks 或 --references 合用");
         if (Risks && (References || Numbers || Bookmarks))
             throw new ArgumentException("--risks 不能与 --numbers、--bookmarks 或 --references 合用");
         if (revisions && (both!=null || before!=null || after!=null || References))
@@ -84,7 +88,8 @@ internal sealed class AgentOptions
         var report=result.Report;
         var origins=Risks || Numbers || Bookmarks || References || ignored.Contains(ChangeCategory.Format) ||
             (only.Count>0 && !only.Contains(ChangeCategory.Format)) ? null : report.StyleOrigins;
-        var changes=(Risks ? DocxDiff.Verification.Verifier.WithRisks(result) : report.Changes).Where(c=>(only.Count==0 || only.Contains(c.Category)) && !ignored.Contains(c.Category));
+        var changes=(Risks || includeRisks ? DocxDiff.Verification.Verifier.WithRisks(result,Risks) : report.Changes)
+            .Where(c=>(only.Count==0 || only.Contains(c.Category)) && !ignored.Contains(c.Category));
         if (context>0 || section!=null)
         {
             var oldIndex=new ParagraphIndex(result.Before);

@@ -20,8 +20,8 @@ public sealed class ComparisonService : IComparisonService
         var report=new DiffEngine().Compare(before,after,beforeName,afterName);
         return report with
         {
-            Before=report.Before with { View=before.View },
-            After=report.After with { View=after.View }
+            Before=report.Before with { View=before.View, RevisionMarkCount=before.View==RevisionView.Markup ? null : before.RevisionMarkCount },
+            After=report.After with { View=after.View, RevisionMarkCount=after.View==RevisionView.Markup ? null : after.RevisionMarkCount }
         };
     }
 
