@@ -247,6 +247,64 @@ namespace DocxDiff.WordReview
                 !proof.CheckSaved(tracked, true), "Reopen and verify actual saved paragraph");
         }
 
+        private static void TestSuggestions(ReviewPane reader, string dir)
+        {
+            var sheet = new Suggestions(reader);
+            var sample = sheet.At<Button>("Example");
+            Assert(sample.Visibility == Visibility.Visible, "Packaged suggestions");
+            sample.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var watch = Stopwatch.StartNew();
+            while (sheet.IsRunning && watch.Elapsed.TotalSeconds < 60)
+            {
+                reader.View.Dispatcher.Invoke(DispatcherPriority.Background, new Action(delegate { }));
+                Thread.Sleep(10);
+            }
+            var rows = sheet.At<ListBox>("Items");
+            var toggle = sheet.At<Button>("Choose");
+            var save = sheet.At<Button>("Apply");
+            Assert(!sheet.IsRunning && rows.Items.Count == 4 && toggle.IsEnabled && !save.IsEnabled,
+                "Nothing chosen by default " + sheet.At<TextBlock>("Status").Text);
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(save.IsEnabled && sheet.At<TextBlock>("Selected").Text.Contains("1"), "Opt in to a single suggestion");
+            rows.SelectedIndex = 1;
+            Assert(!toggle.IsEnabled && sheet.At<TextBlock>("Notice").Text.Contains("保护"), "Blocked by author protection");
+            Render(sheet.Body, "suggestions", 990, 735);
+            rows.SelectedIndex = 3;
+            Assert(!toggle.IsEnabled && sheet.At<TextBlock>("Notice").Text.Contains("下标"), "Subscript edit blocked");
+            rows.SelectedIndex = 0;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(!save.IsEnabled, "Withdraw selection");
+            sheet.At<Button>("Clear").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(sheet.At<Grid>("Review").Visibility == Visibility.Collapsed && rows.Items.Count == 0,
+                "Removing guard invalidates preview");
+            sheet.Host.Close();
+            var folder = Path.GetDirectoryName(reader.examples[0]);
+            var input = Path.Combine(dir, "外部建议.json");
+            var output = Path.Combine(dir, "仅选第一条.docx");
+            var guard = Path.Combine(folder, "保护清单.json");
+            File.Copy(Path.Combine(folder, "建议.json"), input);
+            var context = Path.Combine(dir, "导出上下文.json");
+            ProposalFile.Export(reader.cli, reader.examples[0], context);
+            Assert(File.ReadAllText(context).Contains("calculated"), "Export editable context");
+            var proposals = new ProposalFile(reader.cli, reader.examples[0], input, guard);
+            var report = proposals.Preview();
+            Reject<InvalidOperationException>(() => proposals.Apply(report, new[] { "temperature" }, output, null));
+            Reject<InvalidOperationException>(() => proposals.Apply(report, new[] { "word", "word" }, output, null));
+            var ids = new[] { "word" };
+            var archive = new History(Path.Combine(dir, "suggest-history"));
+            var note = proposals.Apply(report, ids, output, archive);
+            Assert(note.SuggestedBy == report.author && note.Drafts.Length == 2 && note.Note.Contains("word") &&
+                !note.Note.Contains("sentence") && Analysis.FileHash(output) == note.Drafts.Last().Hash, "Save selected proposal only");
+            var review = new Analysis(reader.cli, Mode.Pair, reader.examples[0], output).Run(CancellationToken.None);
+            Assert(review.Cards.Count == 1 && review.Cards[0].Details.Contains("evaluated") &&
+                review.Cards[0].Details.Contains("298"), "Review working copy with retained numbers and italic");
+            Reject<InvalidDataException>(() => proposals.Apply(report, ids, output, null));
+            File.AppendAllText(input, " ");
+            var conflict = Path.Combine(dir, "不应写出.docx");
+            Reject<InvalidDataException>(() => proposals.Apply(report, ids, conflict, null));
+            Assert(!File.Exists(conflict), "A changed proposal must be previewed again");
+        }
+
         private static void RunSmoke(string cli, string template, string dir)
         {
             TestLocation();
@@ -382,6 +440,7 @@ namespace DocxDiff.WordReview
                 pane.Snapshot("home", 1040, 740);
                 if (pane.Find<Button>("Example").Visibility == Visibility.Visible)
                 {
+                    TestSuggestions(pane, dir);
                     pane.Find<Button>("Example").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     pane.Drain();
                     Assert(pane.shown.Count == 6 && pane.shown.Count(c => c.Risk) == 2, "Packaged example");

@@ -50,7 +50,8 @@ namespace DocxDiff.WordReview
                             intents[choice.Key] = choice.Value == "Keep" ? Intent.Keep : Intent.Drop;
                 Status("历史回看  ·  仅显示记录时的进度和意向。");
             }
-            else Status(replay.ReportKey == null ? "历史回看  ·  已核对文稿快照。" :
+            else Status(replay.ReportKey == null ? (replay.Action == null ? "历史回看  ·  已核对文稿快照。" :
+                "已核对文件摘要  ·  " + replay.Action + "。") :
                 "本次报告与记录时不同，已隐藏当时的进度和意向。");
         }
 
@@ -121,19 +122,40 @@ namespace DocxDiff.WordReview
                 };
             }
 
-            protected async void Run<T>(string status, Func<T> task, Action<T> done)
+            internal bool IsRunning { get { return Running; } }
+
+            protected void Run<T>(string status, Func<T> task, Action<T> done)
             {
                 if (Running) return;
                 Running = true;
                 Body.IsEnabled = false;
                 Set("Status", status);
-                try
+                var dispatcher = Body.Dispatcher;
+                Task.Run(task).ContinueWith(t => {
+                    var failure = t.Exception;
+                    dispatcher.BeginInvoke(new Action(delegate {
+                        try
+                        {
+                            if (failure != null) Set("Status", failure.GetBaseException().Message);
+                            else if (!Owner.disposed) done(t.Result);
+                        }
+                        catch (Exception ex) { Set("Status", ex.Message); }
+                        finally { Running = false; Body.IsEnabled = true; }
+                    }));
+                }, TaskScheduler.Default);
+            }
+
+            protected void ShowReport(Round item, string[] files, string title)
+            {
+                using (var pane = new ReviewPane(Owner.cli, null, Owner.progressRoot))
                 {
-                    var result = await Task.Run(task);
-                    if (!Owner.disposed) done(result);
+                    pane.replay = item;
+                    pane.SetInputs(files.Length == 3 ? Mode.Verify : files.Length == 2 ? Mode.Pair : Mode.Revisions,
+                        files.Length > 1 ? files[0] : null, files.Length == 3 ? files[1] : null, files.Last());
+                    var viewer = Dialog(Body, title, pane.View, 1050, 770, 340);
+                    viewer.Loaded += delegate { pane.Analyze(); };
+                    viewer.ShowDialog();
                 }
-                catch (Exception ex) { Set("Status", ex.GetBaseException().Message); }
-                finally { Running = false; Body.IsEnabled = true; }
             }
 
             internal void Open()
@@ -345,15 +367,7 @@ namespace DocxDiff.WordReview
             {
                 Run("正在核对快照…", () => item.Drafts.Select(history.Resolve).ToArray(), files => {
                     Set("Status", "已核对版本摘要。回看不改变当前文稿。");
-                    using (var pane = new ReviewPane(Owner.cli, null, Owner.progressRoot))
-                    {
-                        pane.replay = item;
-                        pane.SetInputs(files.Length == 3 ? Mode.Verify : files.Length == 2 ? Mode.Pair : Mode.Revisions,
-                            files.Length > 1 ? files[0] : null, files.Length == 3 ? files[1] : null, files.Last());
-                        var viewer = Dialog(Body, item.Label + "  ·  历史回看", pane.View, 1050, 770, 340);
-                        viewer.Loaded += delegate { pane.Analyze(); };
-                        viewer.ShowDialog();
-                    }
+                    ShowReport(item, files, item.Label + "  ·  历史回看");
                 });
             }
         }

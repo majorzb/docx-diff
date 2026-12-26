@@ -95,7 +95,7 @@ namespace DocxDiff.WordReview
                 if (Mode == Mode.Verify) args = "verify " + args;
                 else if (Mode == Mode.Revisions) args = "revisions " + args + " --include-risks --context 1";
                 else args += " --view final --include-risks --context 1";
-                var report = Review.Parse(Invoke(args + " --json", cancel), Mode);
+                var report = Review.Parse(Invoke(cli, args + " --json", cancel, true), Mode);
                 CheckSources(report.Hashes, cancel);
                 return report;
             }
@@ -106,8 +106,10 @@ namespace DocxDiff.WordReview
             }
         }
 
-        private string Invoke(string arguments, CancellationToken cancel)
+        internal static string Invoke(string cli, string arguments, CancellationToken cancel, bool allowFindings = false)
         {
+            if (!Path.IsPathRooted(cli) || !File.Exists(cli) || !Path.GetFileName(cli).Equals("docx-diff.exe", StringComparison.OrdinalIgnoreCase))
+                throw new FileNotFoundException("找不到配套的 docx-diff.exe。");
             var start = new ProcessStartInfo(cli, arguments) {
                 WorkingDirectory = Path.GetDirectoryName(cli),
                 UseShellExecute = false, CreateNoWindow = true,
@@ -130,7 +132,7 @@ namespace DocxDiff.WordReview
                     }
                     cancel.ThrowIfCancellationRequested();
                     string error = errors.GetAwaiter().GetResult().Trim();
-                    if (process.ExitCode != 0 && process.ExitCode != 1)
+                    if (process.ExitCode != 0 && !(allowFindings && process.ExitCode == 1))
                         throw new InvalidDataException(error.Length > 0 ? error : "分析程序运行失败。");
                     return output.GetAwaiter().GetResult();
                 }

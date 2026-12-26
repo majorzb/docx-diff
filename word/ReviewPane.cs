@@ -83,6 +83,7 @@ namespace DocxDiff.WordReview
                 tools.ContextMenu.IsOpen = true;
             });
             Tool(0, OpenTimeline);
+            Tool(3, () => new Suggestions(this).Open());
             OnClick("Analyze", Analyze);
             OnClick("Refresh", Analyze);
             OnClick("Change", ResetReport);

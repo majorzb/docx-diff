@@ -181,6 +181,48 @@ namespace DocxDiff.WordReview
             }
         }
 
+        private static void TestSuggestions(Word.Application app, string dir, string cli)
+        {
+            string basis = Path.Combine(dir, "建议基准.docx");
+            string input = Path.Combine(dir, "选择.json");
+            string output = Path.Combine(dir, "建议结果.docx");
+            Word.Document doc = null, result = null;
+            try
+            {
+                doc = app.Documents.Add(Visible:true);
+                doc.TrackRevisions = false;
+                doc.Content.Text = "The rate was calculated at 298 K.\rAdditional content.";
+                doc.Range(13,23).Italic = -1;
+                Save(doc, basis);
+                string hash = Analysis.FileHash(basis);
+                File.WriteAllText(input, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {
+                    schemaVersion = "docx-diff.suggestions/1", baseSha256 = hash, author = "示例助手",
+                    protectedRanges = new[] { new { paragraph=1, start=27, original="298 K" } },
+                    suggestions = new[] {
+                        new { id="word", paragraph=1, start=13, original="calculated", replacement="evaluated", reason="措辞" },
+                        new { id="number", paragraph=1, start=27, original="298", replacement="300", reason="数值" }
+                    }
+                }));
+                var proposals = new ProposalFile(cli, basis, input, null);
+                var preview = proposals.Preview();
+                Check(preview.items[0].eligible && !preview.items[1].eligible, "Word-saved basis and protected number");
+                var record = proposals.Apply(preview, new[] { "word" }, output, null);
+                result = app.Documents.Open(FileName:output, ReadOnly:true, AddToRecentFiles:false,
+                    ConfirmConversions:false, Visible:true, OpenAndRepair:false);
+                Check(result.Paragraphs[1].Range.Text == "The rate was evaluated at 298 K.\r" &&
+                    result.Range(13,22).Italic == -1, "Word reads suggested wording, italic and original temperature");
+                Check(result.Revisions.Count == 0 && Analysis.FileHash(output) == record.Drafts.Last().Hash,
+                    "no spurious revisions or changed file on open");
+                Check(doc.Saved && Analysis.FileHash(basis) == hash && doc.Range(13,23).Text == "calculated",
+                    "open baseline untouched by structured suggestions");
+            }
+            finally
+            {
+                if (result != null) ((Word._Document)result).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+                if (doc != null) ((Word._Document)doc).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+            }
+        }
+
         private static void Test(string cli, string dir)
         {
             var before = Process.GetProcessesByName("WINWORD").Select(p => p.Id).ToArray();
@@ -281,6 +323,7 @@ namespace DocxDiff.WordReview
                 }
                 Check(doc.Saved, "final selection leaves document saved");
                 TestWork(app, dir, cli);
+                TestSuggestions(app, dir, cli);
             }
             finally
             {

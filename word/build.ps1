@@ -14,7 +14,7 @@ $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (!(Test-Path -LiteralPath $cli)) { throw 'Build the Windows CLI with ./build.sh first.' }
 [void][IO.Directory]::CreateDirectory($preview)
 $shared = @('Analysis.cs', 'Review.cs', 'Target.cs', 'SeenStore.cs', 'ReviewPane.cs', 'ReviewActions.cs', 'Reading.cs', 'InlineText.cs',
-    'History.cs', 'Timeline.cs') |
+    'History.cs', 'Timeline.cs', 'Suggestions.cs', 'ProposalFile.cs') |
     ForEach-Object { Join-Path $here $_ }
 
 function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [string[]]$references) {
@@ -24,7 +24,8 @@ function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [str
         '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
         "/lib:$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\WPF",
         '/reference:PresentationCore.dll', '/reference:PresentationFramework.dll', '/reference:WindowsBase.dll',
-        '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml", "/resource:$here\Timeline.xaml,Timeline.xaml")
+        '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml",
+        "/resource:$here\Timeline.xaml,Timeline.xaml", "/resource:$here\Suggestions.xaml,Suggestions.xaml")
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
     if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
     if ($entry -ne 'Preview.cs') { $arguments += Join-Path $here 'NativeProof.cs' }
@@ -47,7 +48,7 @@ $examples = @()
 if ($WithExample) {
     $samples = Join-Path $preview 'examples'
     [void][IO.Directory]::CreateDirectory($samples)
-    foreach ($file in @('基准稿.docx', '建议稿.docx', '结果稿.docx', 'index.html', 'verify.json')) {
+    foreach ($file in @('基准稿.docx', '建议稿.docx', '结果稿.docx', 'index.html', 'verify.json', '建议.json', '保护清单.json')) {
         Copy-Item -LiteralPath (Join-Path $root "examples\verify\$file") -Destination $samples -Force
         $examples += Join-Path $samples $file
     }
@@ -118,8 +119,8 @@ if ($Test) {
 if ($Package) {
     $zip = Join-Path $root 'dist\docx-diff-review-win-x64.zip'
     $manual = Join-Path $root 'docs\WORD.md'
-    Copy-Item -LiteralPath $manual -Destination $preview -Force
-    $include = @('docx-diff.exe', 'docx-diff-review.exe', 'licenses', 'AGENT.md', 'WORD.md') |
+    Copy-Item -LiteralPath $manual, "$root\docs\ADDIN.md" -Destination $preview -Force
+    $include = @('docx-diff.exe', 'docx-diff-review.exe', 'licenses', 'AGENT.md', 'WORD.md', 'ADDIN.md') |
         ForEach-Object { Join-Path $preview $_ }
     if ($WithExample) {
         $unexpected = Get-ChildItem -LiteralPath $samples -Force | Where-Object { $_.FullName -notin $examples }

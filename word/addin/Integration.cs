@@ -9,6 +9,19 @@ using Office = Microsoft.Office.Core;
 
 namespace DocxDiff.WordReview
 {
+    // This test-only COM object supplies the same arguments as a Word
+    // Ribbon button. VT_EMPTY is not an IRibbonControl.
+    [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+    [ComDefaultInterface(typeof(Office.IRibbonControl))]
+    public sealed class RibbonButton : Office.IRibbonControl
+    {
+        private readonly Word.Window window;
+        public RibbonButton(Word.Window view) { window = view; }
+        public string Id { get { return "DocxDiffOpen"; } }
+        public object Context { get { return window; } }
+        public string Tag { get { return ""; } }
+    }
+
     // Compiled as a separate test executable. The DLL under test is
     // exactly the file shipped in the package.
     internal static class Integration
@@ -77,7 +90,9 @@ namespace DocxDiff.WordReview
                 Check((int)commands.PaneCount == 1, "same window reuses pane");
                 commands.HideReview();
                 Check(((string)commands.Status).Contains("+hidden"),"hide pane");
-                commands.ShowReview();
+                commands.OpenReview(new RibbonButton(first));
+                Check(Until(() => (int)commands.PaneCount == 1 && ((string)commands.Status).Contains("+visible+loaded")),
+                    "Ribbon callback with test control shows the original pane");
                 var second = first.NewWindow();
                 second.Activate();
                 Check(!((string)commands.Status).Contains("visible"),"no inherited pane");

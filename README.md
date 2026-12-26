@@ -4,7 +4,7 @@
 
 [下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
-本地开发版提供 [Word 插件](docs/ADDIN.md)和 [Windows 独立窗口](docs/WORD.md)。在 64 位桌面 Word 中，可从“文稿审阅”打开侧栏，比较两稿、核对单稿修订、复核三稿并定位正文。无需安装插件也可以双击 `docx-diff-review.exe`，点“打开示例”体验[三稿复核界面](docs/ROADMAP.md#windows-阅读界面)。两个开发包尚未发布到 Releases。
+本地开发版提供 [Word 插件](docs/ADDIN.md)和 [Windows 独立窗口](docs/WORD.md)。在 64 位桌面 Word 中，可从“文稿审阅”打开侧栏，定位正文，在新建的工作副本上逐条处理原生修订。独立窗口可双击 `docx-diff-review.exe` 直接运行，点“打开示例”体验[三稿复核界面](docs/ROADMAP.md#windows-阅读界面)。两种入口均支持版本时间线和结构化 AI 建议。两个开发包尚未发布到 Releases。
 
 ## 快速开始
 
@@ -45,6 +45,17 @@
 `--view` 同时指定两稿的读取方式，`--before-view` 和 `--after-view` 分别覆盖单侧。可选 `markup`（默认，保留修订信息）、`original`（模拟拒绝）、`final`（模拟接受）。
 
 所有视图只读。Word 可能没有记录部分格式变化，保存时也可能重排表格、页眉页脚或批注。回查结果是需要核对的差异，不能直接认定为老师在关闭修订时做的修改。
+
+## 预览结构化 AI 建议
+
+本地开发版可以从已确认的基准稿导出普通正文，接收外部生成的 JSON 建议，按选定编号另存为新 DOCX。分享前请先核对导出内容。程序不会联网发送文稿。
+
+```bash
+./docx-diff suggest prepare "基准稿.docx" --out "上下文.json"
+./docx-diff suggest preview "基准稿.docx" "建议.json" --protect "保护清单.json"
+```
+
+只有明确选定的建议能写入新副本。输入格式、保护范围和另存方法见[结构化建议](docs/AGENT.md#结构化建议)。如果收到的是 DOCX，可以直接做两稿比较或三稿复核。
 
 ## 先核查敏感改动
 
