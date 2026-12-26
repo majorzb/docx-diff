@@ -260,8 +260,9 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         int depth)
     {
         EnsureTraversalDepth(depth);
+        if (images.RevisionComparison) CompactRevisionGrid(table);
         var tableStyle = table.TableProperties?.TableStyle?.Val?.Value ?? "";
-        var tableInfo=new WordInfo { Table="table", StyleDescription=styleMap.GetValueOrDefault("\u001edesc:"+tableStyle) };
+        var tableInfo=new WordInfo { Table="table", TableProperties=LayoutFields(table.TableProperties,table.TableGrid), StyleDescription=styleMap.GetValueOrDefault("\u001edesc:"+tableStyle) };
         images.Objects.AttachStyles(tableInfo,tableStyle);
         nodes.Add(new DocumentNode
         {
@@ -279,7 +280,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             nodes.Add(new DocumentNode
             {
                 Anchor = rowAnchor,
-                Info = new WordInfo { Table="row" },
+                Info = new WordInfo { Table="row", TableProperties=LayoutFields(row.TableRowProperties) },
                 TableKey = HashText(ElementText(row)),
                 Kind = NodeKind.Section,
                 Style = CanonicalRenderingSignature(row.TableRowProperties),
@@ -293,7 +294,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 nodes.Add(new DocumentNode
                 {
                     Anchor = cellAnchor,
-                    Info = new WordInfo { Table="cell", CellMerge=MergeDescription(cell) },
+                    Info = new WordInfo { Table="cell", TableProperties=LayoutFields(cell.TableCellProperties), CellMerge=MergeDescription(cell) },
                     TableKey = HashText(ElementText(cell)),
                     Kind = NodeKind.Section,
                     Style = CanonicalRenderingSignature(cell.TableCellProperties),

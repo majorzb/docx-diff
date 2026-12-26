@@ -155,3 +155,58 @@ XML
 done
 "$tool" "$tmp/joined.docx" "$tmp/split.docx" --after-view original --json > "$tmp/math"
 jq -e '.summary.total==0 and all(.warnings[]?; contains("未闭合")|not)' "$tmp/math"
+
+# Two grid columns entirely covered by the same cell may be one column
+# after saving. A real boundary in another row or a changed width must survive.
+for name in simple divided wider boundary gap; do
+  grid='<w:gridCol w:w="300"/>'; span=''; offset=''
+  if [[ $name != simple ]]; then
+    grid='<w:gridCol w:w="100"/><w:gridCol w:w="200"/>'
+    span='<w:gridSpan w:val="2"/>'
+  fi
+  if [[ $name == wider ]]; then grid=${grid/200/250}; fi
+  if [[ $name == gap ]]; then offset='<w:gridAfter w:val="1"/>'; fi
+  {
+    echo "<w:document xmlns:w=\"$w\"><w:body><w:tbl><w:tblGrid>$grid<w:gridCol w:w=\"500\"/></w:tblGrid>"
+    for row in 1 2; do
+      if [[ $name == boundary && $row == 2 ]]; then span=''; offset='<w:gridBefore w:val="1"/>'; fi
+      echo "<w:tr><w:trPr><w:tblHeader/>$offset</w:trPr><w:tc><w:tcPr><w:tcW w:type=\"auto\" w:w=\"0\"/>$span</w:tcPr>"
+      echo '<w:p><w:r><w:t>Label</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr>'
+    done
+    echo '</w:tbl></w:body></w:document>'
+  } > "$tmp/word/document.xml"
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml)
+done
+"$tool" "$tmp/simple.docx" "$tmp/divided.docx" --after-view original --stat
+"$tool" "$tmp/divided.docx" "$tmp/simple.docx" --after-view final --stat
+for name in divided wider boundary gap; do
+  extra=(--view final)
+  if [[ $name == divided ]]; then extra=(); fi
+  rc=0
+  "$tool" "$tmp/simple.docx" "$tmp/$name.docx" "${extra[@]}" --json --out "$tmp/report" > "$tmp/layout" || rc=$?
+  test "$rc" = 1
+  jq -e '.summary.layout>0 and .summary.layout==.summary.total' "$tmp/layout"
+  case $name in
+    wider) jq -e 'any(.changes[].styleChanges[]?; .before=="300 / 500" and .after=="350 / 500")' "$tmp/layout"
+           grep -q '网格列宽' "$tmp/report/index.html" ;;
+    boundary) jq -e 'any(.changes[].styleChanges[]?; .property=="跨列数")' "$tmp/layout" ;;
+    gap) jq -e 'any(.changes[].styleChanges[]?; .property=="行尾空列")' "$tmp/layout" ;;
+  esac
+done
+
+# A retained row condition and restored header flag may occur in a different
+# order after projecting a trPrChange. Removing the flag must still be visible.
+for name in header tracking noheader; do
+  props='<w:cnfStyle w:val="100000000000"/>'
+  if [[ $name == header ]]; then props+='<w:tblHeader/>'; fi
+  if [[ $name == tracking ]]; then props+='<w:trPrChange w:id="1" w:author="A"><w:trPr><w:tblHeader/></w:trPr></w:trPrChange>'; fi
+  echo "<w:document xmlns:w=\"$w\"><w:body><w:tbl><w:tr><w:trPr>$props</w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>" > "$tmp/word/document.xml"
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml)
+done
+"$tool" "$tmp/header.docx" "$tmp/tracking.docx" --after-view original --stat
+rc=0
+"$tool" "$tmp/noheader.docx" "$tmp/tracking.docx" --after-view original --json > "$tmp/layout" || rc=$?
+test "$rc" = 1
+jq -e 'any(.changes[].styleChanges[]?; .property=="重复表头" and .after=="开启")' "$tmp/layout"

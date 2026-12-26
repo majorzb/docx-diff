@@ -262,5 +262,14 @@ internal sealed partial class DocxDocumentExtractor
             child.Remove();
             parent.PrependChild(child);
         }
+        // A retained conditional row flag precedes the restored header and
+        // alignment properties. Keep grid offsets ahead of it, as Word does.
+        if (parent is W.TableRowProperties && parent.Elements().FirstOrDefault(e=>e.LocalName=="cnfStyle") is {} flags)
+        {
+            flags.Remove();
+            var first=parent.Elements().FirstOrDefault(e=>e.LocalName is not ("gridBefore" or "gridAfter" or "wBefore" or "wAfter"));
+            if (first==null) parent.AppendChild(flags);
+            else first.InsertBeforeSelf(flags);
+        }
     }
 }

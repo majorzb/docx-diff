@@ -18,6 +18,7 @@ public sealed record WordInfo
 {
     internal CommentInfo? ComparisonComment { get; set; }
     internal Dictionary<string,string>? EffectiveParagraph { get; set; }
+    internal Dictionary<string,string>? TableProperties { get; init; }
     internal List<(string Style,string Text)>? CitationRuns { get; set; }
     internal Dictionary<string,Dictionary<string,string>> Sources { get; } = new();
     public List<FormatRange> Formatting { get; } = [];

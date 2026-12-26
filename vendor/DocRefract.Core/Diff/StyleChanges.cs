@@ -45,6 +45,15 @@ public static partial class StyleSignature
     internal static StyleChange[]? Describe(DocumentNode before,DocumentNode after)
     {
         var changes=new List<StyleChange>();
+        var oldLayout=before.Info?.TableProperties;
+        var newLayout=after.Info?.TableProperties;
+        if (oldLayout!=null || newLayout!=null)
+        {
+            oldLayout??=[]; newLayout??=[];
+            foreach (var label in oldLayout.Keys.Union(newLayout.Keys))
+                if (oldLayout.GetValueOrDefault(label)!=newLayout.GetValueOrDefault(label))
+                    changes.Add(new("表格布局",label,oldLayout.GetValueOrDefault(label),newLayout.GetValueOrDefault(label)));
+        }
         static Dictionary<string,string> Paragraph(string style)
         {
             var result=new Dictionary<string,string>();
