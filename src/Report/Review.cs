@@ -135,6 +135,8 @@ static partial class Review
                 $"<details class='raw'><summary>原始样式数据</summary><div><code>{OriginalStyles(raw.BeforeInfo)}<br>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{OriginalStyles(raw.AfterInfo)}<br>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
             var format=twin?.Category==ChangeCategory.Format ? twin : change;
             detail=StyleDetails(format,counts)+detail;
+            foreach(var risk in (change.Risks??[]).Concat(twin?.Risks??[]).DistinctBy(r=>r.Code))
+                detail=$"<div class='note style'>核查 · {E(risk.Message)}</div>"+detail;
             if(change.BeforeMediaHash!=null && change.AfterMediaHash!=null && oldText.Contains("<img ") && newText.Contains("<img ")) detail+=ImageTools;
             if (change.BeforeContext!=null || change.AfterContext!=null)
             {
@@ -173,7 +175,7 @@ static partial class Review
         return Regex.Replace(template, @"@@\w+@@", m => m.Value switch {
             "@@BEFORE@@" => FileLabel(report.Before,"原稿"), "@@AFTER@@" => FileLabel(report.After,"改稿"),
             "@@COUNT@@" => visible.Count.ToString(),
-            "@@TITLE@@" => visible.Count == 0 && report.Changes.Any(Manuscript.TableLayout) ? "仅表格布局变化" : visible.Count == 0 ? (report.StyleOrigins==null ? "未发现差异" : "仅样式来源变化") : $"{visible.Count} 处改动",
+            "@@TITLE@@" => visible.Count==0 && report.Filter?.Contains("风险提示")==true ? "未发现匹配的风险提示" : visible.Count == 0 && report.Changes.Any(Manuscript.TableLayout) ? "仅表格布局变化" : visible.Count == 0 ? (report.StyleOrigins==null ? "未发现差异" : "仅样式来源变化") : $"{visible.Count} 处改动",
             "@@NOTE@@" => report.Filter!=null ? "已筛选 · "+E(report.Filter) :
                 visible.Count == 0 && report.Changes.Any(Manuscript.TableLayout) ? "展开表格布局查看位置。" : visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
                 visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",

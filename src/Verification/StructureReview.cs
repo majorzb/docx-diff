@@ -46,7 +46,7 @@ internal sealed partial class Verifier
         });
     }
 
-    private void CompareStructure(IEnumerable<ChangeRecord> suggestions,IEnumerable<ChangeRecord> results)
+    private void CompareStructure(IEnumerable<ChangeRecord> suggestions,IEnumerable<ChangeRecord> results,DiffReport cd)
     {
         var actual=results.ToArray();
         var used=new HashSet<string>();
@@ -108,7 +108,7 @@ internal sealed partial class Verifier
             }
             if(uncertain!=null && match==null && oldPeer!=null) value=result[oldPeer].Text;
             Add(Aspect.Structure,old,next,target,
-                [new(Operation(edit),status,Ev(Value(edit,true)),Ev(Value(edit,false)),Ev(value))],uncertain);
+                [new(Operation(edit),status,Ev(Value(edit,true)),Ev(Value(edit,false)),Ev(value))],uncertain,StructureRisks(match).ToArray());
         }
         foreach(var extra in actual.Where(f=>!used.Contains(f.Id)))
         {
@@ -117,7 +117,7 @@ internal sealed partial class Verifier
             string? reason=old!=null && peer==null && BookmarkName(extra)==null ?
                 "建议稿结构已改变，无法分离结果稿的修改。":null;
             Add(Aspect.Structure,old,peer,extra.AfterAnchor,
-                [new(Operation(extra),Outcome.Extra,Ev(Value(extra,true)),peer==null?null:Ev(Value(extra,true)),Ev(Value(extra,false)))],reason);
+                [new(Operation(extra),Outcome.Extra,Ev(Value(extra,true)),peer==null?null:Ev(Value(extra,true)),Ev(Value(extra,false)))],reason,StructureRisks(extra).ToArray());
         }
         static Evidence? Ev(string? value)=>value==null?null:new(value);
     }

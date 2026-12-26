@@ -12,11 +12,11 @@ internal sealed partial class Verifier
         var fields=proposed.Concat(actual).ToArray();
         var text=b.Text!=c.Text || b.Text!=d.Text;
         bool hasFormat=fields.Any(f=>f.Category==ChangeCategory.Format);
-        if(text || hasFormat)
+        if(text || hasFormat || !b.Appearance.SequenceEqual(c.Appearance) || !b.Appearance.SequenceEqual(d.Appearance))
         {
             var source=new Passage(b.Text);
             var x=TokenMap.Align(source,new Passage(c.Text),ref budget);
-            var y=TokenMap.AlignResult(source,x,new Passage(d.Text),ref budget);
+            var y=ReferenceEquals(c,d)?x:TokenMap.AlignResult(source,x,new Passage(d.Text),ref budget);
             if(text)
             {
                 var changes=x==null || y==null ? [] : Wording(source,x,y);
@@ -90,7 +90,7 @@ internal sealed partial class Verifier
     private static List<Finding> Properties(IEnumerable<ChangeRecord> proposed,IEnumerable<ChangeRecord> actual,ChangeCategory category)
     {
         static ILookup<(string Source,string Property),StyleChange> Index(IEnumerable<ChangeRecord> changes,ChangeCategory category)=>
-            changes.Where(f=>f.Category==category).SelectMany(f=>f.StyleChanges??[]).ToLookup(f=>(f.Source,f.Property));
+            changes.Where(f=>f.Category==category).SelectMany(f=>f.StyleChanges??[]).Where(f=>f.Source!="生效字符格式").ToLookup(f=>(f.Source,f.Property));
         var x=Index(proposed,category);
         var y=Index(actual,category);
         var result=new List<Finding>();

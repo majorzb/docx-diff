@@ -44,3 +44,12 @@ public sealed record WordInfo
         Revisions.SequenceEqual(other?.Revisions ?? []) &&
         (ComparisonComment ?? Comment) == (other?.ComparisonComment ?? other?.Comment) && Table == other?.Table;
 }
+
+// Resolved for review only. Keep the pairwise JSON and authored ranges intact.
+public sealed record AppearanceRange(int Start,int End,CharacterLook Look);
+public sealed record CharacterValue(string Value,string Source);
+public sealed record CharacterLook(CharacterValue Italic,CharacterValue Bold,CharacterValue Vertical)
+{
+    public static readonly CharacterLook Default=new(new("关闭","默认"),new("关闭","默认"),new("基线","默认"));
+    public static readonly CharacterLook Unknown=new(new("未知","样式未解析"),new("未知","样式未解析"),new("未知","样式未解析"));
+}

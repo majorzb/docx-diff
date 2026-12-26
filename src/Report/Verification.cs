@@ -57,7 +57,7 @@ static partial class Review
         {
             body.Append($"<article id='{item.Id}' data-cat='{item.Category}' data-state='{item.Status}' data-risk='{item.Risks.Length}'>")
                 .Append($"<header><span class='{item.Status}'>{Label(item.Status)}</span> <b>{Label(item.Category)}</b> · {E(Location(item.BaseAnchor??item.SuggestionAnchor??item.ResultAnchor))} <small>{item.Id}</small></header>");
-            foreach(var risk in item.Risks) body.Append($"<div class='warning'>{E(risk)}</div>");
+            foreach(var risk in item.Risks) body.Append($"<div class='warning'>{E(risk.Message)}</div>");
             foreach(var f in item.Parts)
             {
                 body.Append($"<section><div class='property'>{E(f.Property)}");
@@ -82,6 +82,7 @@ static partial class Review
             else
             {
                 body.Append($"<strong>{(evidence.Value.Length==0?"∅":E(evidence.Value))}</strong>");
+                if(evidence.Source!=null) body.Append($"<small>{E(evidence.Source)}</small>");
                 if(evidence.Context is {} context && evidence.ContextStart is int start && evidence.Length is int length)
                     body.Append($"<div class='context'>{E(context[..start])}<mark>{(length>0?E(context.Substring(start,length)):"│")}</mark>{E(context[(start+length)..])}</div>");
             }

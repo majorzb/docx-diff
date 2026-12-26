@@ -8,6 +8,7 @@ internal sealed class AgentOptions
     public bool Stat { get; private set; }
     public bool Check { get; private set; }
     public bool Numbers {get;private set;}
+    public bool Risks {get;private set;}
     public bool Bookmarks {get;private set;}
     public bool References {get;private set;}
     public string? Supplement {get;private set;}
@@ -47,6 +48,7 @@ internal sealed class AgentOptions
                 case "--si": Supplement=Value(); break;
                 case "--references": References=true; break;
                 case "--numbers": Numbers=true; break;
+                case "--risks": Risks=true; break;
                 case "--bookmarks": Bookmarks=true; break;
                 case "--ignore-format": ignored.Add(ChangeCategory.Format); break;
                 case "--ignore-layout": ignored.Add(ChangeCategory.Layout); break;
@@ -66,6 +68,8 @@ internal sealed class AgentOptions
                 default: throw new ArgumentException("未知选项 "+option);
             }
         }
+        if (Risks && (References || Numbers || Bookmarks))
+            throw new ArgumentException("--risks 不能与 --numbers、--bookmarks 或 --references 合用");
         if (revisions && (both!=null || before!=null || after!=null || References))
             throw new ArgumentException("revisions 已固定比较 original 与 final，不能与视图参数或 --references 合用");
         Views = new ComparisonOptions
@@ -78,9 +82,9 @@ internal sealed class AgentOptions
     public DiffReport Select(ComparisonResult result)
     {
         var report=result.Report;
-        var origins=Numbers || Bookmarks || References || ignored.Contains(ChangeCategory.Format) ||
+        var origins=Risks || Numbers || Bookmarks || References || ignored.Contains(ChangeCategory.Format) ||
             (only.Count>0 && !only.Contains(ChangeCategory.Format)) ? null : report.StyleOrigins;
-        var changes=report.Changes.Where(c=>(only.Count==0 || only.Contains(c.Category)) && !ignored.Contains(c.Category));
+        var changes=(Risks ? DocxDiff.Verification.Verifier.WithRisks(result) : report.Changes).Where(c=>(only.Count==0 || only.Contains(c.Category)) && !ignored.Contains(c.Category));
         if (context>0 || section!=null)
         {
             var oldIndex=new ParagraphIndex(result.Before);
@@ -106,6 +110,7 @@ internal sealed class AgentOptions
         if(only.Count>0) filters.Add("仅 "+string.Join(", ",only));
         if(ignored.Count>0) filters.Add("忽略 "+string.Join(", ",ignored));
         if(section!=null) filters.Add("章节 "+section);
+        if(Risks) filters.Add("风险提示");
         if(Numbers) filters.Add("数值");
         if(Bookmarks) filters.Add("书签");
         var supplement=Supplement==null?null:new ComparisonService().Inspect(Supplement,Views.AfterView);

@@ -6,9 +6,9 @@ namespace DocRefract.Core;
 
 public sealed class ComparisonService : IComparisonService
 {
-    public DocumentSnapshot Inspect(string path, RevisionView view = RevisionView.Markup)
+    public DocumentSnapshot Inspect(string path, RevisionView view = RevisionView.Markup, bool captureAppearance=false)
     {
-        var snapshot=DocumentExtractorFactory.ForPath(path).Extractor.Extract(path, view);
+        var snapshot=DocumentExtractorFactory.ForPath(path).Extractor.Extract(path, view, captureAppearance:captureAppearance);
         if (view!=RevisionView.Markup) NormalizeLinks(snapshot);
         return snapshot;
     }
@@ -39,8 +39,8 @@ public sealed class ComparisonService : IComparisonService
 
         var effectiveOptions = options ?? new ComparisonOptions();
         bool project = effectiveOptions.BeforeView != RevisionView.Markup || effectiveOptions.AfterView != RevisionView.Markup;
-        var before = beforeSelection.Extractor.Extract(beforePath, effectiveOptions.BeforeView, project);
-        var after = afterSelection.Extractor.Extract(afterPath, effectiveOptions.AfterView, project);
+        var before = beforeSelection.Extractor.Extract(beforePath, effectiveOptions.BeforeView, project, captureAppearance:true);
+        var after = afterSelection.Extractor.Extract(afterPath, effectiveOptions.AfterView, project, captureAppearance:true);
         if (project)
         {
             NormalizeLinks(before);

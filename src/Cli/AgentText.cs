@@ -32,6 +32,7 @@ internal static class AgentText
         {
             if(markdown) Console.WriteLine($"\n## {c.Id} · {c.Category} · {c.Operation}\n");
             Line($"@@ {c.Id} {c.Category} {c.Operation} {c.BeforeAnchor??"—"} → {c.AfterAnchor??"—"} @@");
+            foreach(var risk in c.Risks??[]) Line("! "+risk.Message);
             if(c.Confidence<1) Line(FormattableString.Invariant($"? similarity {c.Confidence:0.###}"));
             var context=c.AfterContext??c.BeforeContext;
             if(context?.Headings.Length>0) Line("  § "+Clean(string.Join(" / ",context.Headings)));

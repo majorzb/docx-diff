@@ -36,7 +36,7 @@ phrase format calculated '' 298 .
 phrase alternate measured '' 301 '. Extra'
 sha256sum "$tmp/"*.docx > "$tmp/hash"
 verify base base base 0 '.summary.total==0 and (.needsReview|not)'
-verify base proposal proposal 0 '.summary.total==2 and .summary.accepted==2 and (.needsReview|not)'
+verify base proposal proposal 1 '.summary.total==2 and .summary.accepted==2 and .summary.withRisks==2 and .needsReview'
 verify base proposal base 1 '.summary.total==2 and .summary.rejected==2'
 verify base proposal words 1 '.summary.partial==1 and .summary.rejected==1 and
   any(.items[]; .category=="text" and .parts[0].status=="accepted" and .parts[1].status=="rejected" and
@@ -63,7 +63,7 @@ doc pending '<w:p><w:r><w:t>A </w:t></w:r><w:ins w:id="1" w:author="Test"><w:r><
 verify abc insert pending 1 '.result.revisionMarkCount>0 and .summary.uncertain==1 and (.pending|length)>0'
 verify abc insert pending 1 '.result.view=="original" and .summary.uncertain==1' --result-view original
 doc html "$(p '&lt;script&gt;alert(42)&lt;/script&gt;')"
-verify abc html html 0 '.summary.accepted==1'
+verify abc html html 1 '.summary.accepted==1'
 if grep -q '<script>alert(42)' "$tmp/out/index.html"; then exit 1; fi
 grep -q '&lt;script&gt;' "$tmp/out/index.html"
 table(){
@@ -83,7 +83,7 @@ table renamed New ''
 table expanded Old Add
 verify old both renamed 1 '.summary.accepted==1 and .summary.rejected==1 and any(.items[]; .status=="rejected" and .parts[0].property=="新增整列")'
 verify old both expanded 1 '.summary.accepted==1 and .summary.rejected==1 and any(.items[]; .status=="accepted" and .parts[0].property=="新增整列")'
-verify old both both 0 '.summary.accepted==2'
+verify old both both 1 '.summary.accepted==2'
 verify old both old 1 '.summary.rejected==2'
 rc=0
 "$tool" verify "$tmp/old.docx" "$tmp/both.docx" "$tmp/both.docx" --view markup 2>/dev/null || rc=$?
@@ -115,4 +115,94 @@ doc observed "$(p 'Small differences were observed.')"
 doc smaller "$(p 'The differences were small.')"
 doc appended "$(p 'The differences were small. The samples were stored at 4 °C.')"
 verify observed smaller appended 1 '.summary.accepted==1 and .summary.extra==1 and any(.items[]; .status=="extra" and .parts[0].result.value=="The samples were stored at 4 °C.")'
-echo "Three-draft verification passed"
+
+# Effective formatting. A run-level false overrides italic inherited
+# through the paragraph style, even when the plain run signature is unchanged.
+cat > "$tmp/word/styles.xml" <<XML
+<w:styles xmlns:w="$w">
+  <w:style w:type="paragraph" w:styleId="Root"><w:rPr><w:i/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Body"><w:basedOn w:val="Root"/></w:style>
+  <w:style w:type="character" w:styleId="Flip"><w:rPr><w:i/></w:rPr></w:style>
+</w:styles>
+XML
+styled(){
+  doc "$1" "<w:p><w:pPr><w:pStyle w:val=\"Body\"/></w:pPr>$(run "variable ")$(run "$2" "$3")</w:p>"
+}
+styled rom x '<w:i w:val="0"/>'
+styled ital x ''
+styled flip x '<w:rStyle w:val="Flip"/>'
+styled next y ''
+verify rom rom ital 1 'any(.items[];.status=="extra" and .parts[0].base.value=="关闭" and
+ .parts[0].result.value=="开启" and .parts[0].result.source=="样式 Root" and any(.risks[]; .code=="italic"))'
+verify rom rom flip 1 '.summary.withRisks==0 and any(.items[].parts[]; .property=="斜体来源")'
+verify rom next next 1 'any(.items[]; .status=="accepted" and any(.risks[]; .code=="italic"))'
+doc plain "$(p 'plain words')"
+doc fontsize "$(p 'plain words' '<w:sz w:val="32"/>')"
+verify plain fontsize fontsize 0 '.summary.accepted==1 and .summary.withRisks==0'
+doc water "<w:p>$(run H)$(run 2 '<w:vertAlign w:val="subscript"/>')$(run O)</w:p>"
+doc flat "$(p 'H2O')"
+verify water water flat 1 'any(.items[].risks[];.code=="vertical")'
+doc number "$(p 'y = 1.5×10⁻³ K')"
+doc exponent "$(p 'y = 1.5×10³ K')"
+doc unit "$(p 'y = 1.5×10⁻³ Pa')"
+verify number number exponent 1 'any(.items[].risks[];.code=="number")'
+verify number number unit 1 'any(.items[].risks[];.code=="number")'
+doc field '<w:p><w:fldSimple w:instr=" REF target "><w:r><w:t>Fig. 1</w:t></w:r></w:fldSimple></w:p>'
+doc static "$(p 'Fig. 1')"
+verify field field static 1 'any(.items[].risks[];.code=="reference" and (.message|contains("静态文字")))'
+formula='<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>'
+doc math "<w:p>$formula</w:p>"
+doc literal "$(p x)"
+doc double "<w:p>$formula$formula</w:p>"
+verify math math literal 1 'any(.items[].risks[];.code=="formulaLoss")'
+verify math math double 1 'any(.items[].risks[];.code=="formulaGain")'
+doc start "<w:p>$(run first)$formula</w:p>$(p second)"
+doc end "$(p first)<w:p>$(run second)$formula</w:p>"
+verify start start end 1 'any(.items[].risks[];.code=="formulaLocation") and all(.items[].risks[]; .code!="formulaLoss" and .code!="formulaGain")'
+for name in span single; do
+  span=''
+  if [[ $name == span ]]; then span='<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'; fi
+  doc "$name" "<w:tbl><w:tr><w:tc>$span$(p A)</w:tc></w:tr></w:tbl>"
+done
+verify span span single 1 'any(.items[].risks[];.code=="tableSpan")'
+echo 'Three-draft verification passed'
+
+# Two-draft risk review uses the usual pair JSON and never hides an explicit
+# off override on a run that would otherwise inherit a toggle.
+pair(){
+  local rc=0
+  "$tool" "$tmp/$1.docx" "$tmp/$2.docx" --risks --json --out "$tmp/pair" > "$tmp/check" || rc=$?
+  test "$rc" = "$3"
+  jq -e "$4" "$tmp/check" >/dev/null
+}
+pair base proposal 1 'any(.changes[].risks[];.code=="number") and any(.changes[].risks[];.code=="italic")'
+grep -q '局部文字' "$tmp/pair/index.html"
+pair plain fontsize 0 '.summary.total==0'
+pair flat water 1 'any(.changes[].risks[];.code=="vertical")'
+pair field static 1 'any(.changes[].risks[];.code=="reference")'
+pair math literal 1 'any(.changes[].risks[];.code=="formulaLoss")'
+pair span single 1 'any(.changes[].risks[];.code=="tableSpan")'
+pair old both 1 'any(.changes[].risks[];.code=="tableStructure")'
+pair rom ital 1 'any(.changes[].styleChanges[];.source=="生效字符格式" and .property=="斜体 [9,10)")'
+# Project old paragraph and run properties together. Refuse to infer "off"
+# from an empty old rPr when the restored style supplies bold.
+cat > "$tmp/word/styles.xml" <<XML
+<w:styles xmlns:w="$w"><w:style w:type="paragraph" w:styleId="Title"><w:rPr><w:b/></w:rPr></w:style></w:styles>
+XML
+prefix='<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>'
+doc inherit "$prefix$(run 'Sample ')$(run 'X')</w:p>"
+doc off "$prefix$(run 'Sample ' '<w:b w:val="0"/>')$(run 'X')</w:p>"
+for name in empty explicit; do
+  prior=''
+  if [[ $name == explicit ]]; then prior='<w:b w:val="0"/>'; fi
+  doc "$name" "<w:p><w:pPr><w:pPrChange w:id=\"1\" w:author=\"A\"><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr></w:pPrChange></w:pPr>
+<w:r><w:rPr><w:i/><w:rPrChange w:id=\"2\" w:author=\"A\"><w:rPr>$prior</w:rPr></w:rPrChange></w:rPr><w:t xml:space=\"preserve\">Sample </w:t></w:r>$(run X)</w:p>"
+done
+"$tool" "$tmp/inherit.docx" "$tmp/empty.docx" --after-view original --stat
+"$tool" "$tmp/off.docx" "$tmp/explicit.docx" --after-view original --stat
+rc=0
+"$tool" "$tmp/inherit.docx" "$tmp/off.docx" --json > "$tmp/off.json" || rc=$?
+test "$rc" = 1
+jq -e '.summary.format==1 and any(.changes[].styleChanges[]; .property=="加粗 [0,6)" and (.after|contains("关闭")))' "$tmp/off.json"
+pair inherit off 1 'any(.changes[].risks[];.code=="bold")'
+echo 'Risk checks passed'

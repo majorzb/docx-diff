@@ -65,7 +65,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         "wrapTopAndBottom",
     };
 
-    public DocumentSnapshot Extract(string path, RevisionView view = RevisionView.Markup, bool revisionComparison = false)
+    public DocumentSnapshot Extract(string path, RevisionView view = RevisionView.Markup, bool revisionComparison = false, bool captureAppearance = false)
     {
         ExtractionUtilities.PreflightOpenXmlPackage(path);
 
@@ -102,7 +102,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
 
             bool comparingViews = revisionComparison || view != RevisionView.Markup;
             var styleMap = BuildStyleMap(main.StyleDefinitionsPart);
-            var images = new ImageExtractionState(nodes, warnings, main) { RevisionComparison = comparingViews };
+            var images = new ImageExtractionState(nodes, warnings, main) { RevisionComparison = comparingViews, CaptureAppearance = captureAppearance };
             ExtractBody(main, body, styleMap, nodes, images);
             ExtractHeaders(main, styleMap, nodes, images);
             ExtractFooters(main, styleMap, nodes, images);
@@ -600,11 +600,13 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         NodeKind kind,
         IReadOnlyDictionary<string, string> styleMap, OpenXmlPart owner, ImageExtractionState state)
     {
+        var text=ExtractionUtilities.NormalizeText(ElementText(paragraph), preserveExplicitControls: true);
         return new DocumentNode
         {
             Anchor = anchor,
             Kind = kind,
-            Text = ExtractionUtilities.NormalizeText(ElementText(paragraph), preserveExplicitControls: true),
+            Text = text,
+            Appearance = state.CaptureAppearance ? state.Objects.Appearance(paragraph,text,state.Warnings) : [],
             HeadingLevel = state.Objects.Heading(paragraph),
             Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,state.RevisionComparison,styleMap,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
             Style = ParagraphStyleSignature(paragraph, styleMap),
@@ -978,6 +980,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         ISet<string> warnings, MainDocumentPart main)
     {
         public bool RevisionComparison { get; init; }
+        public bool CaptureAppearance { get; init; }
         public ICollection<DocumentNode> Nodes { get; } = nodes;
 
         public ISet<string> Warnings { get; } = warnings;

@@ -38,7 +38,13 @@ internal sealed partial class DocxDocumentExtractor
             if (main.StyleDefinitionsPart?.Styles is {} root)
             {
                 if(root.GetFirstChild<W.DocDefaults>() is {} defaults) properties[""]=ReadProperties(defaults);
-                foreach (var style in root.Elements<W.Style>()) styles[Attr(style,"styleId")]=style;
+                runDefaults=root.GetFirstChild<W.DocDefaults>()?.GetFirstChild<W.RunPropertiesDefault>()?.GetFirstChild<W.RunPropertiesBaseStyle>();
+                foreach (var style in root.Elements<W.Style>())
+                {
+                    string id=Attr(style,"styleId");
+                    styles[id]=style;
+                    if(Attr(style,"type")=="paragraph" && Attr(style,"default") is "1" or "true" or "on") defaultParagraph=id;
+                }
             }
         }
 

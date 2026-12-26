@@ -14,6 +14,7 @@ const string usage = """
     docx-diff revisions 修订稿.docx [--out 目录] [--json]
     --view markup|original|final  两稿修订视图（默认 markup），可用 --before-view / --after-view 分别指定
     docx-diff 正文.docx --references [--si 补充材料.docx] [--json]
+    --risks 仅列出需要核查的数值、格式、公式、引用和表格等变化
     --numbers 数值变化  --bookmarks 书签变化  --si 联查改稿和补充材料
     --references 仅输出改稿引用核查结果，发现疑点返回 1
     --stat 仅统计，--check 仅检查提取警告，可组合并加 --json

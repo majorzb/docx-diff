@@ -45,6 +45,7 @@ public static partial class StyleSignature
     internal static StyleChange[]? Describe(DocumentNode before,DocumentNode after)
     {
         var changes=new List<StyleChange>();
+        changes.AddRange(CharacterChanges(before,after));
         var oldLayout=before.Info?.TableProperties;
         var newLayout=after.Info?.TableProperties;
         if (oldLayout!=null || newLayout!=null)

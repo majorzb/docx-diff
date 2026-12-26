@@ -7,11 +7,11 @@ namespace DocxDiff.Verification;
 internal enum Outcome { Accepted, Rejected, Partial, Rewritten, Uncertain, Extra }
 internal enum Aspect { Text, Format, Layout, Structure, Object, Media }
 internal sealed record Draft(string Name, string Sha256, RevisionView View, int RevisionMarkCount);
-internal sealed record Evidence(string Value, int? Start=null, int? Length=null, string? Context=null, int? ContextStart=null);
+internal sealed record Evidence(string Value, int? Start=null, int? Length=null, string? Context=null, int? ContextStart=null, string? Source=null);
 internal sealed record Finding(string Property, Outcome Status, Evidence? Base, Evidence? Suggestion,
     Evidence? Result, string? Reason=null);
 internal sealed record ReviewItem(string Id, Aspect Category, Outcome Status, string? BaseAnchor,
-    string? SuggestionAnchor, string? ResultAnchor, Finding[] Parts, string[] Risks);
+    string? SuggestionAnchor, string? ResultAnchor, Finding[] Parts, Risk[] Risks);
 internal sealed record PendingChange(string? OriginalAnchor, string? FinalAnchor, ChangeCategory Category,
     ChangeOperation Operation, string? OriginalText, string? FinalText);
 internal sealed record VerificationSummary(int Total, int Accepted, int Rejected, int Partial,

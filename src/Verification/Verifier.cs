@@ -7,23 +7,27 @@ internal sealed partial class Verifier
 {
     private readonly List<ReviewItem> items=[];
     private readonly Dictionary<string,DocumentNode> baseline, proposal, result;
-    private readonly DiffReport bc,bd,cd;
+    private readonly DiffReport bc,bd;
+    private readonly DiffReport? cd;
     private readonly HashSet<string> pending=[];
     private readonly HashSet<DocumentNode> repeated=new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> pendingTables=[];
     private readonly bool sameAsBase,sameAsProposal;
     private long budget=25_000_000;
 
-    private Verifier(ComparisonResult suggestions, ComparisonResult outcome, DiffReport cross)
+    private Verifier(ComparisonResult suggestions, ComparisonResult outcome, DiffReport? cross)
     {
         bc=suggestions.Report;
         bd=outcome.Report;
         cd=cross;
         baseline=suggestions.Before.Nodes.ToDictionary(n=>n.Anchor);
         proposal=suggestions.After.Nodes.ToDictionary(n=>n.Anchor);
-        result=outcome.After.Nodes.ToDictionary(n=>n.Anchor);
+        result=ReferenceEquals(suggestions.After,outcome.After)?proposal:outcome.After.Nodes.ToDictionary(n=>n.Anchor);
+        CountEquations(baseline.Values,-1);
+        CountEquations(result.Values,1);
         sameAsBase=SameEndpoint(bd,baseline);
-        sameAsProposal=SameEndpoint(cd,proposal);
+        sameAsProposal=cd==null || SameEndpoint(cd,proposal);
+        if(cd==null) return;
 
         // Word may repackage a document. A matching file hash is sufficient
         // only for the same view. Otherwise verify every aligned endpoint.
@@ -42,7 +46,7 @@ internal sealed partial class Verifier
     public static VerificationReport Run(string[] paths, RevisionView[] views, string version)
     {
         var service=new ComparisonService();
-        var docs=paths.Select((path,i)=>service.Inspect(path,views[i])).ToArray();
+        var docs=paths.Select((path,i)=>service.Inspect(path,views[i],captureAppearance:true)).ToArray();
         Draft Input(int i)=>new(Path.GetFileName(paths[i]),docs[i].SourceHash,views[i],docs[i].RevisionMarkCount);
         DiffReport Compare(int i,int j)=>service.CompareSnapshots(docs[i],docs[j],Input(i).Name,Input(j).Name);
         ComparisonResult Pair(int i,int j)=>new(){ Before=docs[i],After=docs[j],Report=Compare(i,j),PolicyFailed=false };
@@ -59,7 +63,7 @@ internal sealed partial class Verifier
         if(docs[2].RevisionMarkCount>0)
         {
             bool final=views[2]==RevisionView.Final;
-            var other=service.Inspect(paths[2],final ? RevisionView.Original : RevisionView.Final);
+            var other=service.Inspect(paths[2],final ? RevisionView.Original : RevisionView.Final,captureAppearance:true);
             if(other.SourceHash!=docs[2].SourceHash) throw new IOException("复核过程中结果稿发生变化，请重新运行。");
             var diff=service.CompareSnapshots(final?other:docs[2],final?docs[2]:other,Input(2).Name,Input(2).Name);
             warnings.AddRange(other.Warnings.Select(w=>"结果稿 · "+w));
@@ -100,7 +104,7 @@ internal sealed partial class Verifier
     }
 
     private void Add(Aspect category,string? b,string? c,string? d,IEnumerable<Finding> findings,
-        string? reason=null,params string[] risks)
+        string? reason=null,params Risk[] risks)
     {
         if(d!=null && (pending.Contains(d) || Table(d) is {} t && pendingTables.Contains(t))
             || d==null && unresolvedDeletions)
@@ -108,7 +112,8 @@ internal sealed partial class Verifier
         foreach(var group in findings.GroupBy(f=>f.Status==Outcome.Extra))
         {
             var parts=group.Select(f=>reason==null?f:f with {Status=Outcome.Uncertain,Reason=reason}).ToArray();
-            items.Add(new($"item-{items.Count+1:D4}",category,Combine(parts),b,c,d,parts,risks));
+            items.Add(new($"item-{items.Count+1:D4}",category,Combine(parts),b,c,d,parts,
+                risks.Concat(Risks(category,b,d,parts)).DistinctBy(r=>r.Code).ToArray()));
         }
     }
 
@@ -122,12 +127,13 @@ internal sealed partial class Verifier
         var processed=new HashSet<string>();
         foreach(var (anchor,b) in baseline)
         {
-            if(!left.Contains(anchor) && !right.Contains(anchor)) continue;
+
             if(!bc.MatchedNodes.TryGetValue(anchor,out var ca) || !bd.MatchedNodes.TryGetValue(anchor,out var da)) continue;
             var c=proposal[ca];
             var d=result[da];
+            if(!left.Contains(anchor) && !right.Contains(anchor) && b.Appearance.SequenceEqual(c.Appearance) && b.Appearance.SequenceEqual(d.Appearance)) continue;
             string? reason=null;
-            if(!sameAsBase && !sameAsProposal)
+            if(cd!=null && !sameAsBase && !sameAsProposal)
             {
                 if(cd.MatchedNodes.GetValueOrDefault(ca)!=da || Scope(anchor)!=Scope(ca) || Scope(anchor)!=Scope(da))
                     reason="三组段落对应关系不一致。";
@@ -141,6 +147,6 @@ internal sealed partial class Verifier
             processed.Add(anchor);
         }
         bool Remaining(ChangeRecord c)=>!Ordinary(c) || !processed.Contains(c.BeforeAnchor!);
-        CompareStructure(bc.Changes.Where(Remaining),bd.Changes.Where(Remaining));
+        if(cd!=null) CompareStructure(bc.Changes.Where(Remaining),bd.Changes.Where(Remaining),cd);
     }
 }

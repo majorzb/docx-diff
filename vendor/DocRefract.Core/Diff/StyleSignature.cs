@@ -36,6 +36,7 @@ public static partial class StyleSignature
         var a = Comparable(before.Info);
         var b = Comparable(after.Info);
         bool sameText = before.Text == after.Text;
+        if (sameText && CharacterChanges(before,after).Any()) return true;
         // Run lengths omit isolated whitespace runs. The normalized paragraph offsets
         // are reliable even when Word or Pandoc resegments an otherwise identical run.
         if (sameText && !a.SequenceEqual(b)) return true;

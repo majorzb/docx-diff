@@ -1,9 +1,13 @@
 // Local changes: expose original nodes for grouped edits.
 namespace DocRefract.Core.Model;
 
+public sealed record Risk(string Code,string Message);
+
 public sealed record ChangeRecord
 {
     public required string Id { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Risk[]? Risks { get; init; }
 
     public required ChangeCategory Category { get; init; }
 

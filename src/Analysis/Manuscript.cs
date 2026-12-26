@@ -7,6 +7,30 @@ static partial class Manuscript
     // are meaningful even when parsing as a floating point value would erase them.
     [GeneratedRegex(@"(?<![\p{L}\d_])(?:[+±−-]?\d+(?:,\d{3})*(?:\.\d+)?|[+±−-]?\.\d+)(?:\(\d+\))?(?:[Ee][+−-]?\d+|\s*[×x·]\s*10(?:\^?[+−-]?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)|\^[+−-]?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)?(?:\s*(?:%|‰|°[CF]?|(?:[kMGmunpμµf]?eV|k?cal|[kMGmunpμµf]?(?:Hz|Pa|mol|J|W|V|A|K|T|N|g|L|s|m)|cm|Å|Å|angstrom|a\.u\.|a₀|Bohr|Ha|Ry|bar|atm|ppm|rpm|rad|deg|h|min)(?:\^?[−-]?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)?(?:[ /·⋅](?:mol|Å|[cmnuμµpfk]?m|[fpnuμµm]?s|K|g|L|atom)(?:\^?[−-]?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)?)*(?!\p{L})))?",RegexOptions.CultureInvariant,1000)]
     private static partial Regex Values();
+    // Only alert on the text group that touches a changed measurement.
+    // Signs and units can be outside the token containing the digits.
+    internal static Func<int?,int?,int?,int?,bool>? ChangedMeasurements(string before,string after)
+    {
+        if(before==after) return null;
+        var x=Values().Matches(before).ToArray();
+        var y=Values().Matches(after).ToArray();
+        if(x.Select(m=>m.Value).SequenceEqual(y.Select(m=>m.Value))) return null;
+        static bool Touch(Match[] values,int? start,int? length)
+        {
+            if(start==null) return true;
+            if(length==null || length==0) return false;
+            int left=0,right=values.Length;
+            while(left<right)
+            {
+                int mid=left+(right-left)/2;
+                if(values[mid].Index+values[mid].Length<=start) left=mid+1;
+                else right=mid;
+            }
+            return left<values.Length && values[left].Index<start+length;
+        }
+        return (a,n,b,m)=>Touch(x,a,n) || Touch(y,b,m);
+    }
+
 
     private static string[] Tokens(string? text,WordInfo? info)
     {
@@ -48,7 +72,7 @@ static partial class Manuscript
     private static partial Regex Cell();
 
     internal static bool TableLayout(ChangeRecord c) => c.Category==ChangeCategory.Layout &&
-        c.Operation==ChangeOperation.Replace && c.BeforeInfo?.Table!=null && c.BeforeInfo.CellMerge==c.AfterInfo?.CellMerge;
+        c.Risks==null && c.Operation==ChangeOperation.Replace && c.BeforeInfo?.Table!=null && c.BeforeInfo.CellMerge==c.AfterInfo?.CellMerge;
 
     public static IEnumerable<TableView> Tables(DocumentSnapshot doc,IReadOnlyList<ChangeRecord> selected,bool old,Dictionary<string,string> matches)
     {

@@ -23,7 +23,7 @@ static partial class Review
         foreach(var c in report.Changes)
         {
             if(Manuscript.TableLayout(c) || merged.Contains(c)) continue;
-            if(c.Category is not (ChangeCategory.Format or ChangeCategory.Layout)
+            if(c.Risks!=null || c.StyleChanges?.Any(s=>s.Source=="生效字符格式")==true || c.Category is not (ChangeCategory.Format or ChangeCategory.Layout)
                 || c.BeforeText!=c.AfterText || c.BeforeMediaHash!=null || c.AfterMediaHash!=null
                 || c.BeforeInfo?.Table!=null || c.AfterInfo?.Table!=null || Topics(c).Any(t=>t!="表格")
                 || (c.Category==ChangeCategory.Format &&
