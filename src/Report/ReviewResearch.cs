@@ -35,7 +35,11 @@ static partial class Review
         {
             html.Append($"<details><summary>表格布局 · {layout.Length} 处</summary>");
             foreach(var c in layout)
-                html.Append($"<div class='finding' id='{E(c.Id)}'>{E(c.Id)} · {E(Location(c.BeforeAnchor))} → {E(Location(c.AfterAnchor))} {StyleDetails(c,new())}<small>{E(c.BeforeStyle)} → {E(c.AfterStyle)}</small></div>");
+            {
+                var description=c.BeforeInfo?.StyleDescription==c.AfterInfo?.StyleDescription ? ""
+                    : $"<div>{E(c.BeforeInfo?.StyleDescription)} → {E(c.AfterInfo?.StyleDescription)}</div>";
+                html.Append($"<div class='finding' id='{E(c.Id)}'>{E(c.Id)} · {E(Location(c.BeforeAnchor))} → {E(Location(c.AfterAnchor))} {description}{StyleDetails(c,new())}<small>{E(c.BeforeStyle)} → {E(c.AfterStyle)}</small></div>");
+            }
             html.Append("</details>");
         }
         if(report.Tables.Count>0)

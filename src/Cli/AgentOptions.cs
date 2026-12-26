@@ -17,8 +17,16 @@ internal sealed class AgentOptions
     private int context;
     private string? section;
 
-    public AgentOptions(string[] args)
+    public ComparisonOptions Views { get; }
+    public AgentOptions(string[] args, bool revisions = false)
     {
+        RevisionView? before=null, after=null, both=null;
+        static RevisionView ParseView(string value) => value switch
+        {
+            "original" => RevisionView.Original, "final" => RevisionView.Final,
+            "markup" => RevisionView.Markup,
+            _ => throw new ArgumentException("修订视图应为 markup、original 或 final")
+        };
         for(int i=2;i<args.Length;i++)
         {
             string option=args[i];
@@ -26,6 +34,9 @@ internal sealed class AgentOptions
                 ? args[++i] : throw new ArgumentException(option+" 缺少参数");
             switch(option)
             {
+                case "--view": both=ParseView(Value()); break;
+                case "--before-view": before=ParseView(Value()); break;
+                case "--after-view": after=ParseView(Value()); break;
                 case "--out": Output=Value(); break;
                 case "--json" or "--unified" or "--markdown":
                     if (Mode!="" && Mode!=option) throw new ArgumentException("请选择一种标准输出格式");
@@ -55,6 +66,13 @@ internal sealed class AgentOptions
                 default: throw new ArgumentException("未知选项 "+option);
             }
         }
+        if (revisions && (both!=null || before!=null || after!=null || References))
+            throw new ArgumentException("revisions 已固定比较 original 与 final，不能与视图参数或 --references 合用");
+        Views = new ComparisonOptions
+        {
+            BeforeView = revisions ? RevisionView.Original : before ?? both ?? RevisionView.Markup,
+            AfterView = revisions ? RevisionView.Final : after ?? both ?? RevisionView.Markup
+        };
     }
 
     public DiffReport Select(ComparisonResult result)
@@ -90,7 +108,7 @@ internal sealed class AgentOptions
         if(section!=null) filters.Add("章节 "+section);
         if(Numbers) filters.Add("数值");
         if(Bookmarks) filters.Add("书签");
-        var supplement=Supplement==null?null:new ComparisonService().Inspect(Supplement);
+        var supplement=Supplement==null?null:new ComparisonService().Inspect(Supplement,Views.AfterView);
         var issues=Manuscript.CheckReferences(result.After,supplement,out var coverage);
         return report with { StyleOrigins=origins is {Count:>0} ? origins : null, Changes=selected, Summary=DiffSummary.From(selected),
             ReferenceIssues=issues,

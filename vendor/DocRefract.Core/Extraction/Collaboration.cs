@@ -34,6 +34,12 @@ internal sealed partial class DocxDocumentExtractor
                 if(ids.TryGetValue(Attr(e,"paraId"),out var id) &&
                     ids.TryGetValue(Attr(e,"paraIdParent"),out var parent)) parents[id]=parent;
 
+        // Word renumbers comments on save. Compare by order and remap reply
+        // links together, retaining author, date, quote and comment content.
+        var ordinals = new Dictionary<string,string>();
+        if (images.RevisionComparison)
+            foreach (var c in comments.Elements<W.Comment>())
+                ordinals[Attr(c,"id")] = ordinals.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         int number=0;
         foreach(var c in comments.Elements<W.Comment>())
         {
@@ -45,12 +51,18 @@ internal sealed partial class DocxDocumentExtractor
                 int size=range.End-range.Start;
                 quote=text.ToString(range.Start,Math.Min(size,512))+(size>512?"…":"");
             }
-            var meta=new CommentInfo(id,Attr(c,"author"),Attr(c,"date"),quote,parents.GetValueOrDefault(id));
+            var parentId = parents.GetValueOrDefault(id);
+            var meta = new CommentInfo(id,Attr(c,"author"),Attr(c,"date"),quote,parentId);
+            var comparison = images.RevisionComparison ? meta with { Id = ordinals[id],
+                ParentId = parentId == null ? null : ordinals.GetValueOrDefault(parentId,parentId) } : meta;
             var start=nodes.Items.Count;
             ExtractBlockChildren(part,c,$"comment[{++number:D4}]",NodeKind.Comment,styles,nodes,images,0);
             for(int i=start;i<nodes.Items.Count;i++)
                 if(nodes.Items[i].Kind==NodeKind.Comment)
+                {
                     nodes.Items[i].Info!.Comment=meta;
+                    nodes.Items[i].Info!.ComparisonComment=comparison;
+                }
         }
     }
 

@@ -9,6 +9,8 @@ internal static class AgentText
         void Line(string line) => Console.WriteLine(markdown ? "    "+line : line);
         if(markdown) Console.WriteLine("# Word 差异\n");
         var s=report.Summary;
+        if (report.Before.View != DocRefract.Core.RevisionView.Markup || report.After.View != DocRefract.Core.RevisionView.Markup)
+            Line($"# 修订视图 {report.Before.View} → {report.After.View}");
         if(report.Filter!=null) Line("# "+Clean(report.Filter));
         if (options.Stat || markdown)
             Line($"total {s.Total}  content {s.Content}  format {s.Format}  structure {s.Structure}  layout {s.Layout}  media {s.Media}  visual {s.Visual}");

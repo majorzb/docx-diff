@@ -8,6 +8,8 @@ using DocRefract.Core;
 Console.OutputEncoding = new UTF8Encoding(false);
 const string usage = """
     docx-diff 原稿.docx 改稿.docx [--out 目录] [--json | --unified | --markdown]
+    docx-diff revisions 修订稿.docx [--out 目录] [--json]
+    --view markup|original|final  两稿修订视图（默认 markup），可用 --before-view / --after-view 分别指定
     docx-diff 正文.docx --references [--si 补充材料.docx] [--json]
     --numbers 数值变化  --bookmarks 书签变化  --si 联查改稿和补充材料
     --references 仅输出改稿引用核查结果，发现疑点返回 1
@@ -30,9 +32,11 @@ if (args is ["--help"] or ["-h"] or [])
 try
 {
     if (args.Length < 2) throw new ArgumentException(usage);
+    bool revisions = args[0] == "revisions";
+    if (revisions) args[0] = args[1];
     if(args[1].StartsWith("--") && args.Contains("--references")) args=[args[0],..args];
-    var options=new AgentOptions(args);
-    var report=options.Select(new ComparisonService().Compare(args[0],args[1]));
+    var options=new AgentOptions(args, revisions);
+    var report=options.Select(new ComparisonService().Compare(args[0],args[1],options.Views));
     report=report with { Engine=report.Engine with { ToolVersion=version } };
     string? output=options.Output;
     bool stdout=options.Stdout;

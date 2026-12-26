@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
-const dir=process.argv[2]||'report/history';
-const rows=readFileSync('testdata/paper-history/versions.tsv','utf8').trimEnd().split('\n').slice(1).map(line=>line.split('\t'));
+const dir=process.argv[2]||'tests/history/local/report';
+const rows=readFileSync('tests/history/local/paper-history/versions.tsv','utf8').trimEnd().split('\n').slice(1).map(line=>line.split('\t'));
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 let count=0, wording=0, media=0, zero=0;
 const issues=[];
@@ -26,7 +26,7 @@ function review(pair,part,r,adjacent){
     }
   }
   if(['32-33','33-35','62-63'].includes(pair)) assert.equal(s.total,0,key);
-  assert.ok(changes.every(c=>html.includes('"'+c.id+'"')||html.includes(c.id+'</small>')),key+' id');
+  assert.ok(changes.every(c=>html.includes('"'+c.id+'"')||html.includes(`id='${c.id}'`)||html.includes(c.id+'</small>')),key+' id');
   // A wording edit shifts run lengths. Alone it must not add a format record.
   const shape=x=>[...new Set((x||'').split(/(?:\|runs=|,)(?:\d+|\*):(?=style=)/))].join();
   const pieces=x=>(x?.formatting||[]).map(f=>f.text+'|'+f.style).sort().join();

@@ -1,8 +1,8 @@
 // Pandoc history fixtures only. Compare paragraph multisets without whitespace or order.
-const output=process.argv[2]||"report/history";
+const output=process.argv[2]||"tests/history/local/report";
 import {readFileSync,readdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-const root='testdata/paper-history/';
+const root='tests/history/local/paper-history/';
 const versions=readdirSync(root).filter(x=>/^\d\d-/.test(x)).sort();
 const cache=new Map();
 function paras(n,k){

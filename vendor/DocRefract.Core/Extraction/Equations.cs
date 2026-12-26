@@ -5,14 +5,16 @@ namespace DocRefract.Core.Extraction;
 internal sealed partial class DocxDocumentExtractor
 {
     // Linear notation preserves operand boundaries even when the glyphs are identical.
-    private static string Equation(OpenXmlElement e, int depth=0)
+    private static string Equation(OpenXmlElement e, bool revisionComparison, int depth=0)
     {
         EnsureTraversalDepth(depth);
         string Child(string name) => e.ChildElements.FirstOrDefault(x=>x.LocalName==name) is {} x
-            ? Equation(x,depth+1) : "";
+            ? Equation(x,revisionComparison,depth+1) : "";
         string Join(string separator) => string.Join(separator,e.ChildElements
+            // Word can relocate bookmarks and pagination hints when resolving revisions.
+            .Where(x=>!revisionComparison || x.LocalName is not ("bookmarkStart" or "bookmarkEnd" or "lastRenderedPageBreak"))
             .Where(x=>!x.LocalName.EndsWith("Pr",StringComparison.Ordinal))
-            .Select(x=>Equation(x,depth+1)));
+            .Select(x=>Equation(x,revisionComparison,depth+1)));
         string Property(string name,string fallback)
         {
             var p=e.ChildElements.FirstOrDefault(x=>x.LocalName==e.LocalName+"Pr");

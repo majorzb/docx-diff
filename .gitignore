@@ -6,6 +6,7 @@ __pycache__/
 docrefract
 report/
 testdata/paper-history/
+/tests/history/local/
 /prototypes/
 /改动报告.*
 /examples/*

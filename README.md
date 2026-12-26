@@ -2,7 +2,7 @@
 
 在本地比较两份 Word 文档，生成可离线查看的 HTML 对照报告和供脚本读取的 JSON。无需安装 Word，也不会改写原稿或改稿。
 
-[下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [构建和测试](docs/DEVELOPMENT.md)
+[下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
 ## 快速开始
 
@@ -23,6 +23,26 @@
 用浏览器打开 `第一轮/index.html`，同目录的 `diff.json` 保存结构化结果。省略 `--out` 时默认写入 `report/`，再次运行会覆盖同名报告。
 
 > **隐私提示**　报告可能包含删除的文字、批注、图片和完整表格。即使筛选了部分改动，分享前也请检查报告内容。
+
+## 读取 Word 修订
+
+以下命令需要包含 P1 的本地构建，已发布的 Beta.5 尚不支持。
+
+查看一份文档中尚未处理的修订，比较模拟全部拒绝和全部接受后的内容。
+
+```bash
+./docx-diff revisions "老师返回稿.docx" --out "修订对照"
+```
+
+核对发出稿与返回稿中未被修订记录覆盖的变化。
+
+```bash
+./docx-diff "发出稿.docx" "老师返回稿.docx" --after-view original --out "回查"
+```
+
+`--view` 同时指定两稿的读取方式，`--before-view` 和 `--after-view` 分别覆盖单侧。可选 `markup`（默认，保留修订信息）、`original`（模拟拒绝）、`final`（模拟接受）。
+
+所有视图只读。Word 可能没有记录部分格式变化，保存时也可能重排表格、页眉页脚或批注。回查结果是需要核对的差异，不能直接认定为老师在关闭修订时做的修改。
 
 ## 审阅改动
 

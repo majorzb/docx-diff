@@ -65,7 +65,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         "wrapTopAndBottom",
     };
 
-    public DocumentSnapshot Extract(string path)
+    public DocumentSnapshot Extract(string path, RevisionView view = RevisionView.Markup, bool revisionComparison = false)
     {
         ExtractionUtilities.PreflightOpenXmlPackage(path);
 
@@ -91,14 +91,17 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 warnings.Add("External relationships were detected and were not fetched.");
             }
 
-            if (EnumerateDescendantsBounded(body)
+            if (view != RevisionView.Markup)
+                ProjectRevisions(main, view, warnings);
+            else if (EnumerateDescendantsBounded(body)
                 .Any(element => element is W.InsertedRun or W.DeletedRun))
             {
                 warnings.Add("Tracked changes were detected; extracted text reflects the package's current markup.");
             }
 
+            bool comparingViews = revisionComparison || view != RevisionView.Markup;
             var styleMap = BuildStyleMap(main.StyleDefinitionsPart);
-            var images = new ImageExtractionState(nodes, warnings, main);
+            var images = new ImageExtractionState(nodes, warnings, main) { RevisionComparison = comparingViews };
             ExtractBody(main, body, styleMap, nodes, images);
             ExtractHeaders(main, styleMap, nodes, images);
             ExtractFooters(main, styleMap, nodes, images);
@@ -317,6 +320,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         var partIndex = 0;
         foreach (var part in main.HeaderParts.OrderBy(part => part.Uri.ToString(), StringComparer.Ordinal))
         {
+            if (images.RevisionComparison && IsPlaceholder(main, part.Header, "header")) continue;
             partIndex++;
             if (part.Header is not null)
             {
@@ -342,6 +346,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         var partIndex = 0;
         foreach (var part in main.FooterParts.OrderBy(part => part.Uri.ToString(), StringComparer.Ordinal))
         {
+            if (images.RevisionComparison && IsPlaceholder(main, part.Footer, "footer")) continue;
             partIndex++;
             if (part.Footer is not null)
             {
@@ -598,7 +603,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             Kind = kind,
             Text = ExtractionUtilities.NormalizeText(ElementText(paragraph), preserveExplicitControls: true),
             HeadingLevel = state.Objects.Heading(paragraph),
-            Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,styleMap,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
+            Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,state.RevisionComparison,styleMap,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
             Style = ParagraphStyleSignature(paragraph, styleMap),
             Layout = ParagraphLayoutSignature(paragraph),
         };
@@ -969,6 +974,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         ICollection<DocumentNode> nodes,
         ISet<string> warnings, MainDocumentPart main)
     {
+        public bool RevisionComparison { get; init; }
         public ICollection<DocumentNode> Nodes { get; } = nodes;
 
         public ISet<string> Warnings { get; } = warnings;

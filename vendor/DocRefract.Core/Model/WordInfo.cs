@@ -16,6 +16,7 @@ public sealed record CommentInfo(string Id, string Author, string Date, string Q
 
 public sealed record WordInfo
 {
+    internal CommentInfo? ComparisonComment { get; set; }
     internal Dictionary<string,string>? EffectiveParagraph { get; set; }
     internal List<(string Style,string Text)>? CitationRuns { get; set; }
     internal Dictionary<string,Dictionary<string,string>> Sources { get; } = new();
@@ -40,5 +41,5 @@ public sealed record WordInfo
         Charts.SequenceEqual(other?.Charts ?? []) &&
         Numbering == other?.Numbering && NumberLabel == other?.NumberLabel &&
         Revisions.SequenceEqual(other?.Revisions ?? []) &&
-        Comment == other?.Comment && Table == other?.Table;
+        (ComparisonComment ?? Comment) == (other?.ComparisonComment ?? other?.Comment) && Table == other?.Table;
 }

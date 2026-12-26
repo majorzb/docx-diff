@@ -165,7 +165,9 @@ static partial class Review
         if (topics.Count > 0) filters += "<i></i>" + string.Concat(topics.Select(t=>Chip(t.Key,t.Key,t.Value)));
         var warning = string.Concat(report.Warnings.Select(w => $"<li>{E(Warning(w))}</li>"));
         bool sameName=string.Equals(report.Before.Name,report.After.Name,StringComparison.OrdinalIgnoreCase);
-        string FileLabel(SourceDescriptor file,string side) => sameName
+        string FileLabel(SourceDescriptor file,string side) => file.View != DocRefract.Core.RevisionView.Markup
+            ? $"{E(file.Name)} · {(file.View == DocRefract.Core.RevisionView.Original ? "拒绝后" : "接受后")}"
+            : sameName
             ? $"{side} · {E(file.Name)} · {E(file.Sha256[..8])}" : E(file.Name);
         // Substitute template tokens once, even when document text contains a token.
         return Regex.Replace(template, @"@@\w+@@", m => m.Value switch {

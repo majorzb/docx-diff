@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tool=${1:-dist/linux-x64/docx-diff}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unzip -qo examples/before.docx -d "$tmp"
+w=http://schemas.openxmlformats.org/wordprocessingml/2006/main
+m=http://schemas.openxmlformats.org/officeDocument/2006/math
+for name in original final tracked; do
+  old='<w:r><w:t>old</w:t></w:r>'
+  new='<w:r><w:t>new</w:t></w:r>'
+  one='<w:spacing w:line="240" w:lineRule="auto"/>'
+  two='<w:spacing w:line="360" w:lineRule="auto"/>'
+  rev='w:id="1" w:author="Reviewer"'
+  case $name in
+    original)
+      text=$old; style=$one; prop='<w:i/>'; formula='<m:t>x</m:t>'
+      boundary=''; rows='old'; cols='old';;
+    final)
+      text=$new; style=$two; prop='<w:b/>'; formula='<m:t>y</m:t>'
+      boundary='</w:p><w:p>'; rows='new'; cols='new';;
+    tracked)
+      text="<w:del $rev><w:r><w:delText>old</w:delText></w:r></w:del><w:ins $rev>$new</w:ins>"
+      style="$two<w:pPrChange $rev><w:pPr>$one</w:pPr></w:pPrChange>"
+      prop="<w:b/><w:rPrChange $rev><w:rPr><w:i/></w:rPr></w:rPrChange>"
+      formula="<w:del $rev><m:t>x</m:t></w:del><w:ins $rev><m:t>y</m:t></w:ins>"
+      boundary='</w:p><w:p>'; rows='old new'; cols='old new';;
+  esac
+  cat > "$tmp/word/styles.xml" <<XML
+<w:styles xmlns:w="$w"><w:style w:type="paragraph" w:styleId="Body"><w:pPr>$style</w:pPr></w:style></w:styles>
+XML
+  {
+    echo "<w:document xmlns:w=\"$w\" xmlns:m=\"$m\"><w:body>"
+    echo "<w:p><w:pPr><w:pStyle w:val=\"Body\"/></w:pPr>$text</w:p>"
+    echo "<w:p><w:r><w:rPr>$prop</w:rPr><w:t>same</w:t></w:r></w:p>"
+    echo "<w:p><m:oMath><m:r>$formula</m:r></m:oMath></w:p>"
+    case $name in
+      original) echo '<w:p><w:r><w:t>XY</w:t></w:r></w:p>' ;;
+      final) echo '<w:p><w:r><w:t>YX</w:t></w:r></w:p>' ;;
+      tracked)
+        cat <<'XML'
+<w:p>
+<w:moveFromRangeStart w:id="10" w:name="swap" w:author="Reviewer"/>
+<w:moveFrom w:id="11" w:author="Reviewer"><w:r><w:delText>X</w:delText></w:r></w:moveFrom>
+<w:moveFromRangeEnd w:id="10"/><w:r><w:t>Y</w:t></w:r>
+<w:moveToRangeStart w:id="12" w:name="swap" w:author="Reviewer"/>
+<w:moveTo w:id="13" w:author="Reviewer"><w:r><w:t>X</w:t></w:r></w:moveTo>
+<w:moveToRangeEnd w:id="12"/>
+</w:p>
+XML
+        ;;
+    esac
+    echo '<w:p>'
+    if [[ $name == tracked ]]; then echo "<w:pPr><w:rPr><w:ins $rev/></w:rPr></w:pPr>"; fi
+    echo "<w:r><w:t>A</w:t></w:r>$boundary<w:r><w:t>B</w:t></w:r></w:p>"
+    echo '<w:tbl>'
+    for r in $rows; do
+      echo '<w:tr>'
+      if [[ $name == tracked ]]; then
+        op=ins; if [[ $r == old ]]; then op=del; fi
+        echo "<w:trPr><w:$op $rev/></w:trPr>"
+      fi
+      echo "<w:tc><w:p><w:r><w:t>$r</w:t></w:r></w:p></w:tc></w:tr>"
+    done
+    echo '<w:tr>'
+    for c in $cols; do
+      echo '<w:tc><w:tcPr>'
+      if [[ $name == tracked ]]; then
+        op=cellIns; if [[ $c == old ]]; then op=cellDel; fi
+        echo "<w:$op $rev/><w:tcPrChange $rev><w:tcPr/></w:tcPrChange>"
+      fi
+      echo "</w:tcPr><w:p><w:r><w:t>$c</w:t></w:r></w:p></w:tc>"
+    done
+    echo '</w:tr></w:tbl></w:body></w:document>'
+  } > "$tmp/word/document.xml"
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml word/styles.xml)
+done
+doc=$tmp/tracked.docx
+sha256sum "$doc" > "$tmp/hash"
+for view in original final; do
+  "$tool" "$tmp/$view.docx" "$doc" --after-view "$view" --json > "$tmp/check"
+  jq -e --arg v "$view" '.summary.total==0 and .after.view==$v' "$tmp/check"
+  "$tool" "$doc" "$tmp/$view.docx" --before-view "$view" --stat
+done
+rc=0
+"$tool" revisions "$doc" --json --out "$tmp/report" > "$tmp/changes" || rc=$?
+test "$rc" = 1
+jq -e '.before.view=="original" and .after.view=="final" and
+  any(.changes[]; .beforeText=="old" and .afterText=="new") and
+  any(.changes[]; .category=="format")' "$tmp/changes"
+grep -q '拒绝后' "$tmp/report/index.html"
+grep -q '接受后' "$tmp/report/index.html"
+"$tool" "$doc" "$doc" --json > "$tmp/default"
+"$tool" "$doc" "$doc" --view markup --json | cmp "$tmp/default" -
+"$tool" revisions "$tmp/original.docx" --stat
+"$tool" "$doc" "$tmp/final.docx" --view original --before-view final --stat
+rc=0
+"$tool" "$doc" "$doc" --view bad 2>/dev/null || rc=$?
+test "$rc" = 2
+sha256sum -c "$tmp/hash"
+
+# The old style snapshot expands defaults and base properties. The actual
+# override (italic) and a bookmark spanning removed text must still survive.
+for name in expected compare changed; do
+  props='<w:i/>'
+  range='<w:bookmarkEnd w:id="2"/>'
+  point='<w:bookmarkStart w:id="3" w:name="point"/><w:bookmarkEnd w:id="3"/>'
+  case $name in
+    compare)
+      props='<w:sz w:val="30"/><w:rPrChange w:author="Reviewer" w:id="1"><w:rPr><w:rFonts w:eastAsia="SimSun"/><w:i/><w:sz w:val="24"/></w:rPr></w:rPrChange>'
+      range='<w:bookmarkStart w:id="4" w:name="inserted"/><w:ins w:id="5" w:author="Reviewer"><w:r><w:t>extra</w:t></w:r><w:bookmarkEnd w:id="2"/></w:ins><w:bookmarkEnd w:id="4"/>'
+      ;;
+    changed) props='<w:i/><w:sz w:val="26"/>'; point='' ;;
+  esac
+  cat > "$tmp/word/styles.xml" <<XML
+<w:styles xmlns:w="$w">
+<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:rFonts w:eastAsia="SimSun"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Body"><w:basedOn w:val="Base"/><w:rPr>$props</w:rPr></w:style>
+</w:styles>
+XML
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p><w:pPr><w:pStyle w:val="Body"/></w:pPr>
+$point<w:bookmarkStart w:id="2" w:name="partial"/><w:r><w:t>kept</w:t></w:r>$range<w:r><w:t>tail</w:t></w:r></w:p></w:body></w:document>
+XML
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml word/styles.xml)
+done
+"$tool" "$tmp/expected.docx" "$tmp/compare.docx" --after-view original --stat
+rc=0
+"$tool" "$tmp/changed.docx" "$tmp/compare.docx" --after-view original --json > "$tmp/negative" || rc=$?
+test "$rc" = 1
+jq -e '.summary.format==1 and .summary.structure==1 and .summary.total==2' "$tmp/negative"
+
+# A bookmark ending just after the first half of a split display equation
+# must stay after its start when the paragraph mark is rejected.
+for name in joined split; do
+  split=''
+  if [[ $name == split ]]; then
+    mark="<w:pPr><w:rPr><w:ins $rev/></w:rPr></w:pPr>"
+    split='</m:oMath></m:oMathPara><w:bookmarkEnd w:id="7"/></w:p><w:p><m:oMathPara><m:oMath>'
+  else
+    mark=''
+    split='<w:bookmarkEnd w:id="7"/>'
+  fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w" xmlns:m="$m"><w:body><w:p>$mark<m:oMathPara><m:oMath>
+<w:bookmarkStart w:id="7" w:name="term"/><m:r><m:t>x</m:t></m:r>$split<m:r><m:t>y</m:t></m:r>
+</m:oMath></m:oMathPara></w:p></w:body></w:document>
+XML
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml word/styles.xml)
+done
+"$tool" "$tmp/joined.docx" "$tmp/split.docx" --after-view original --json > "$tmp/math"
+jq -e '.summary.total==0 and all(.warnings[]?; contains("未闭合")|not)' "$tmp/math"

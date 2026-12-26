@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-root=testdata/paper-history
-out=${1:-report/history}
+root=tests/history/local/paper-history
+out=${1:-tests/history/local/report}
 mkdir -p "$out"
 export out root
 export tool=${TOOL:-dist/linux-x64/docx-diff}

@@ -44,7 +44,7 @@ internal sealed partial class DocxDocumentExtractor
         return string.Join(" · ",labels);
     }
 
-    private static WordInfo? ReadMarkup(W.Paragraph paragraph,IReadOnlyDictionary<string,string> styleMap,string? description)
+    private static WordInfo? ReadMarkup(W.Paragraph paragraph,bool revisionComparison,IReadOnlyDictionary<string,string> styleMap,string? description)
     {
         var info = new WordInfo { StyleDescription=description };
         if (paragraph.Descendants<W.FieldChar>().Any() || paragraph.Descendants<W.SimpleField>().Any()) ReadFields(paragraph,info,styleMap);
@@ -65,7 +65,7 @@ internal sealed partial class DocxDocumentExtractor
                 else ranges.Add((start,visible.Length,style,key));
             }
             else if (e is M.Text math && !HasDeletedRunAncestor(e)) visible.Append(math.Text);
-            else if (e is M.OfficeMath && !HasDeletedRunAncestor(e)) info.Equations.Add(Equation(e));
+            else if (e is M.OfficeMath && !HasDeletedRunAncestor(e)) info.Equations.Add(Equation(e,revisionComparison));
         }
         if (ranges.Count != 0)
         {
