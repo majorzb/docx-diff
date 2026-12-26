@@ -40,6 +40,8 @@ internal sealed partial class DocxDocumentExtractor
             var ends = new List<OpenXmlElement>();
             var mathRuns = new HashSet<M.OfficeMath>();
             var tables = new HashSet<W.Table>();
+            var restoredGrids = new HashSet<W.Table>();
+            var restoredTails = new HashSet<W.GridAfter>();
             var marks = new List<OpenXmlElement>();
             string range = original ? "moveToRange" : "moveFromRange";
             foreach (var e in EnumerateDescendantsBounded(root))
@@ -164,6 +166,11 @@ internal sealed partial class DocxDocumentExtractor
                             }
                             if (resetColor) parent.AppendChild(new W.Color { Val = "auto" });
                             if (parent.Parent is W.Style) restored.Add(parent);
+                            if (parent is W.TableGrid && parent.Parent is W.Table ownerTable &&
+                                mark.FirstChild?.LocalName == "tblGrid") restoredGrids.Add(ownerTable);
+                            if (parent is W.TableRowProperties tr && mark.FirstChild?.LocalName == "trPr" &&
+                                tr.GetFirstChild<W.GridAfter>() is {} tail)
+                                restoredTails.Add(tail);
                         }
                         break;
                 }
@@ -173,6 +180,8 @@ internal sealed partial class DocxDocumentExtractor
                 if (!parent.HasChildren && (parent is M.Run or W.TableRowProperties || parent.Parent is W.Style))
                     remove.Add(parent);
             }
+            // Retain the old grid coordinates until all cell deletions are known.
+            foreach (var table in restoredGrids) TrimRestoredGrid(table, restoredTails, remove);
             // Unknown children of move wrappers need their normal paragraph types again.
             foreach (var link in links)
                 if (link.Parent is W.Paragraph p) p.ReplaceChild(new W.Hyperlink(link.OuterXml), link);

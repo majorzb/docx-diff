@@ -38,19 +38,77 @@ internal sealed partial class DocxDocumentExtractor
         return result;
     }
 
+    private static bool SimpleGrid(W.Table table,out W.GridColumn[] columns,out int[] widths)
+    {
+        columns=[];
+        widths=[];
+        if (table.TableGrid is not {} grid || grid.Elements().Any(e=>e is not W.GridColumn)
+            || table.Elements().Any(e=>e is not (W.TableProperties or W.TableGrid or W.TableRow))) return false;
+        columns=grid.Elements<W.GridColumn>().ToArray();
+        if (columns.Length<2) return false;
+        widths=new int[columns.Length];
+        for (int i=0;i<columns.Length;i++)
+            if (columns[i].HasChildren || columns[i].GetAttributes().Count!=1 ||
+                !int.TryParse(Attr(columns[i],"w"),out widths[i]) || widths[i]<=0) return false;
+        return true;
+    }
+
+    // A restored auto-fit grid can contain a trailing offset common to
+    // every restored row. Before dropping inserted cells, check that each
+    // row accounts for the entire old grid and discards the same columns.
+    // Do not infer new widths from text or normalize authored row gaps.
+    private static void TrimRestoredGrid(W.Table table,HashSet<W.GridAfter> restored,HashSet<OpenXmlElement> remove)
+    {
+        static bool Auto(OpenXmlElement? width)=>Attr(width,"type")=="auto" && Attr(width,"w")=="0";
+        if (table.GetFirstChild<W.TableProperties>() is not {} props ||
+            !Auto(props.GetFirstChild<W.TableWidth>()) || Attr(props.GetFirstChild<W.TableLayout>(),"type")=="fixed" ||
+            !SimpleGrid(table,out var cols,out _)) return;
+        var tails=new List<W.GridAfter>();
+        List<(int First,int End)>? removed=null;
+        foreach (var row in table.Elements<W.TableRow>())
+        {
+            if (remove.Contains(row)) continue;
+            if (row.Elements().Any(e=>e is not (W.TableRowProperties or W.TableCell)) ||
+                row.TableRowProperties is not {} tr ||
+                tr.GetFirstChild<W.GridAfter>() is not {} tail || !restored.Contains(tail) ||
+                tail.GetAttributes().Count!=1 || !int.TryParse(Attr(tail,"val"),out int gap) ||
+                gap<=0 || gap>=cols.Length || tr.Elements().Any(e=>e.LocalName is "gridBefore" or "wBefore" or "wAfter")) return;
+            int pos=0;
+            var excluded=new List<(int First,int End)>();
+            foreach (var cell in row.Elements<W.TableCell>())
+            {
+                if (cell.TableCellProperties is not {} tc || !Auto(tc.GetFirstChild<W.TableCellWidth>()) ||
+                    tc.Elements().Any(e=>e.LocalName is "vMerge" or "hMerge")) return;
+                int span=1;
+                if (tc.GetFirstChild<W.GridSpan>() is {} size && (!int.TryParse(Attr(size,"val"),out span) ||
+                    span<1 || size.HasChildren || size.GetAttributes().Count!=1)) return;
+                if (span>cols.Length-pos) return;
+                if (remove.Contains(cell)) excluded.Add((pos,pos+span));
+                pos+=span;
+            }
+            if (pos!=cols.Length-gap || excluded.Sum(r=>r.End-r.First)==pos) return;
+            excluded.Add((pos,cols.Length));
+            if (removed!=null && !excluded.SequenceEqual(removed)) return;
+            removed=excluded;
+            tails.Add(tail);
+        }
+        if (removed==null) return;
+        foreach (var (start,end) in removed)
+            for (int i=start;i<end;i++) cols[i].Remove();
+        foreach (var tail in tails)
+        {
+            var tr=tail.Parent!;
+            tail.Remove();
+            if (!tr.HasChildren && !tr.HasAttributes) tr.Remove();
+        }
+    }
+
     // Word can superimpose the old and new column boundaries in a revised
     // grid. Coalesce only internal lines crossed by a cell in EVERY surviving
     // row. Keep all exterior gaps, partial rows and explicit width constraints.
     private static void CompactRevisionGrid(W.Table table)
     {
-        if (table.TableGrid is not {} grid || grid.Elements().Any(e => e is not W.GridColumn)
-            || table.Elements().Any(e => e is not (W.TableProperties or W.TableGrid or W.TableRow))) return;
-        var cols = grid.Elements<W.GridColumn>().ToArray();
-        if (cols.Length < 2) return;
-        var widths = new int[cols.Length];
-        for (int i=0; i<cols.Length; ++i)
-            if (cols[i].HasChildren || cols[i].GetAttributes().Count != 1 ||
-                !int.TryParse(Attr(cols[i],"w"), out widths[i]) || widths[i] <= 0) return;
+        if (!SimpleGrid(table,out var cols,out var widths)) return;
 
         var remove = new bool[cols.Length];
         var spans = new List<(W.GridSpan Span,int Start,int End)>();

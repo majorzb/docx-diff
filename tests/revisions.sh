@@ -246,6 +246,55 @@ for name in divided wider boundary gap; do
   esac
 done
 
+# During rejection Word can drop a common trailing grid offset together
+# with the same inserted column in every row. Widths of kept cells still
+# need to add up, including the cells after the skipped column.
+for name in compacted offset explicit irregular authored resized; do
+  {
+    echo "<w:document xmlns:w=\"$w\"><w:body><w:tbl><w:tblPr><w:tblW w:type=\"auto\" w:w=\"0\"/></w:tblPr>"
+    grid='<w:gridCol w:w="100"/><w:gridCol w:w="200"/><w:gridCol w:w="150"/><w:gridCol w:w="250"/><w:gridCol w:w="500"/><w:gridCol w:w="80"/>'
+    if [[ $name == resized ]]; then grid=${grid/100/120}; fi
+    if [[ $name == compacted ]]; then
+      echo '<w:tblGrid><w:gridCol w:w="300"/><w:gridCol w:w="500"/></w:tblGrid>'
+    else
+      echo "<w:tblGrid><w:gridCol w:w=\"300\"/><w:gridCol w:w=\"400\"/><w:gridCol w:w=\"500\"/><w:tblGridChange $rev><w:tblGrid>$grid</w:tblGrid></w:tblGridChange></w:tblGrid>"
+    fi
+    for row in 1 2; do
+      echo '<w:tr>'
+      if [[ $name != compacted ]]; then
+        gap='<w:gridAfter w:val="1"/>'
+        if [[ $name == explicit ]]; then gap+='<w:wAfter w:type="dxa" w:w="80"/>'; fi
+        if [[ $name != authored ]]; then gap="<w:trPrChange $rev><w:trPr>$gap</w:trPr></w:trPrChange>"; fi
+        echo "<w:trPr>$gap</w:trPr>"
+      fi
+      for col in A B C; do
+        if [[ $name == compacted && $col == B ]]; then continue; fi
+        width='<w:tcW w:type="auto" w:w="0"/>'; edit=''
+        if [[ $name != compacted && $col != C ]]; then
+          if [[ $col == B && ( $name != irregular || $row == 1 ) ]]; then edit="<w:cellIns $rev/>"; fi
+          edit+="<w:tcPrChange $rev><w:tcPr>$width<w:gridSpan w:val=\"2\"/></w:tcPr></w:tcPrChange>"
+        fi
+        echo "<w:tc><w:tcPr>$width$edit</w:tcPr><w:p><w:r><w:t>$col$row</w:t></w:r></w:p></w:tc>"
+      done
+      echo '</w:tr>'
+    done
+    echo '</w:tbl></w:body></w:document>'
+  } > "$tmp/word/document.xml"
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml)
+done
+"$tool" "$tmp/compacted.docx" "$tmp/offset.docx" --after-view original --stat
+for name in explicit irregular authored resized; do
+  rc=0
+  "$tool" "$tmp/compacted.docx" "$tmp/$name.docx" --after-view original --json > "$tmp/check" || rc=$?
+  test "$rc" = 1
+  if [[ $name == resized ]]; then
+    jq -e '.summary.total==1 and any(.changes[].styleChanges[]?; .after=="320 / 500")' "$tmp/check"
+  else
+    jq -e 'any(.changes[].styleChanges[]?; .property=="行尾空列")' "$tmp/check"
+  fi
+done
+
 # A retained row condition and restored header flag may occur in a different
 # order after projecting a trPrChange. Removing the flag must still be visible.
 for name in header tracking noheader; do
