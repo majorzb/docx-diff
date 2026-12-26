@@ -31,6 +31,7 @@
 - 不带参数时构建独立窗口 `word/bin/preview/docx-diff-review.exe`。`-Package` 生成 `dist/docx-diff-review-win-x64.zip`。`-WithExample` 加入上一节的 5 个示例文件，打包前请重新运行示例脚本，避免包含改过的稿件。
 - `-Test` 使用合成稿和实际 Windows CLI，离线测试三种模式、并发进度、取消、换窗、未保存、文件锁和定位失败等情形。检查两个宽度的控件布局，截图放在 `word/bin/`。测试使用模拟的 Word 窗口，不注册或加载插件。
 - `-WithVsto` 另需 Office 和 Word 互操作程序集及 VSTO 运行库，输出 `word/bin/DocxDiff.WordReview.dll`。这是宿主可引用的组件，独立预览包不带该 DLL。接入和限制见 [Windows 审阅预览](WORD.md)。
+- 只有显式加 `-WordTest` 才会启动独立的 Word 实例。测试在临时目录新建合成稿，检查存盘、修订、双窗口隔离、拒绝错误定位和选区回读。它会短暂创建文档窗口，完成后关闭测试文档、退出该实例并清理临时文件。该开关不注册插件。
 
 ## 回归测试
 

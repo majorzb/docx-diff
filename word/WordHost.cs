@@ -32,7 +32,7 @@ namespace DocxDiff.WordReview
             return pane;
         }
 
-        private sealed class BoundWindow : IWindow
+        internal sealed class BoundWindow : IWindow
         {
             private readonly Word.Window window;
             private readonly Word.Document document;

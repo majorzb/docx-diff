@@ -45,4 +45,4 @@ DocxDiff.WordReview.WordHost.Open(this.CustomTaskPanes, this.Application.ActiveW
 
 定位仅适用于不含未决修订的当前稿。先确认原文在正文中唯一，再用 [Document.Range](https://learn.microsoft.com/en-us/office/vba/api/word.document.range) 回读上下文和目标文字。两者一致时才[选中](https://learn.microsoft.com/en-us/office/vba/api/word.range.select)目标。多子项只尝试第一个具有可用文字范围的子项。内容重复、范围不符、无法确定、删除后没有对应文字、表格、页眉和脚注等场景请手工定位。侧栏不执行接受、拒绝、编辑或保存。
 
-当前已在 Windows 上编译组件，使用合成稿、配套 Windows CLI 和模拟窗口运行离线测试。尚未验证实际 Word 文档中的选区、多窗口行为、功能区加载和卸载。构建入口见仓库的 `docs/DEVELOPMENT.md`。
+已在 Windows 上编译组件，使用合成稿、配套 Windows CLI 和模拟窗口运行离线测试。另用独立的 Word 16.0 实例核对过真实选区、重复段落、同一文档双窗口、另存、未保存编辑、原生修订和接受后的逐词定位。测试直接调用窗口适配代码，尚未在 Word 中注册、加载或卸载 VSTO 插件。构建入口见仓库的 `docs/DEVELOPMENT.md`。

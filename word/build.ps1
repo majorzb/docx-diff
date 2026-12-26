@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$WithVsto, [switch]$Test, [switch]$Package, [switch]$WithExample)
+param([switch]$WithVsto, [switch]$Test, [switch]$Package, [switch]$WithExample, [switch]$WordTest)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -20,6 +20,7 @@ function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [str
         "/target:$kind", "/out:$file", '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
         '/reference:System.Web.Extensions.dll')
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
+    if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
     & $csc @arguments @shared (Join-Path $here $entry)
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $file" }
     Write-Host "Built $file"
@@ -40,7 +41,7 @@ if ($WithExample) {
     }
 }
 
-if ($WithVsto) {
+if ($WithVsto -or $WordTest) {
     $refs = foreach ($assembly in @('office', 'Microsoft.Office.Interop.Word', 'Microsoft.Office.Tools',
                                      'Microsoft.Office.Tools.Common', 'Microsoft.VisualStudio.Tools.Applications.Runtime')) {
         $gac = if ($assembly -in 'office', 'Microsoft.Office.Interop.Word') {
@@ -51,6 +52,12 @@ if ($WithVsto) {
         $ref.FullName
     }
     Build-ReviewAssembly library (Join-Path $bin 'DocxDiff.WordReview.dll') 'WordHost.cs' $refs
+    if ($WordTest) {
+        $live = Join-Path $bin 'WordCheck.exe'
+        Build-ReviewAssembly exe $live 'WordCheck.cs' $refs
+        & $live (Join-Path $preview 'docx-diff.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'Word integration checks failed.' }
+    }
 }
 
 if ($Test) {
