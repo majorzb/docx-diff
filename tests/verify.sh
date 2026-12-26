@@ -45,6 +45,8 @@ verify base proposal words 1 '.summary.partial==1 and .summary.rejected==1 and
 grep -q '部分采纳' "$tmp/out/index.html"
 grep -q '<mark>298</mark>' "$tmp/out/index.html"
 verify base proposal format 1 '.summary.accepted==1 and .summary.rejected==1 and any(.items[];.category=="format" and .status=="accepted")'
+verify base words words 0 '.summary.total==1 and .items[0].category=="text" and .items[0].status=="accepted"'
+verify base words format 1 'any(.items[]; .category=="format" and .status=="extra" and any(.risks[]; .code=="italic"))'
 verify base proposal alternate 1 '.summary.rewritten==1 and .summary.extra==1 and .summary.accepted==1'
 sha256sum -c "$tmp/hash"
 doc insert "$(p 'A X B C')"

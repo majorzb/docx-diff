@@ -53,7 +53,7 @@ public static partial class StyleSignature
             ranges.Select(f=>(f.Text,f.Style)).OrderBy(f=>f.Text,StringComparer.Ordinal)
                 .ThenBy(f=>f.Style,StringComparer.Ordinal);
         if (a.Count != b.Count || !Fragments(a).SequenceEqual(Fragments(b)))
-            return before.Style != after.Style;
+            return before.Style != after.Style && !SameStyledWord(before,after,a,b);
         if (a.Count==0) return false;
         int prefix = 0, suffix = 0;
         int limit = Math.Min(before.Text.Length, after.Text.Length);
@@ -66,6 +66,43 @@ public static partial class StyleSignature
                   .Select(f=>f.Start+f.Length<=prefix ? f : f with { Start=f.Start-length });
         if (!Stable(a,before.Text.Length).SequenceEqual(Stable(b,after.Text.Length))) return true;
         return MovedRanges(before.Text,after.Text,a,b).Count != 0;
+    }
+
+    // Replacing one emphasized word can shorten its run. Only discard the
+    // length delta when the entire text outside it and every other raw
+    // style token are identical. A shifted boundary still needs review.
+    private static bool SameStyledWord(DocumentNode before,DocumentNode after,
+        List<FormatRange> a,List<FormatRange> b)
+    {
+        if(a.Count==0 || a.Count!=b.Count || before.Text.Length==after.Text.Length) return false;
+        int delta=after.Text.Length-before.Text.Length, offset=0, word=-1;
+        for(int i=0;i<a.Count;i++)
+        {
+            var x=a[i]; var y=b[i];
+            if(x.Start+offset!=y.Start || x.Style!=y.Style) return false;
+            if(x.Length==y.Length && x.Text==y.Text) continue;
+            if(word!=-1 || y.Length-x.Length!=delta || x.Length<=0 || y.Length<=0 ||
+                !x.Text.All(char.IsLetterOrDigit) || !y.Text.All(char.IsLetterOrDigit) ||
+                !WholeWord(before.Text,x) || !WholeWord(after.Text,y) ||
+                !before.Text.AsSpan(0,x.Start).SequenceEqual(after.Text.AsSpan(0,y.Start)) ||
+                !before.Text.AsSpan(x.Start+x.Length).SequenceEqual(after.Text.AsSpan(y.Start+y.Length))) return false;
+            word=i;
+            offset=delta;
+        }
+        if(word<0) return false;
+        var oldRuns=before.Style.Split("|runs=",2)[^1];
+        var newRuns=after.Style.Split("|runs=",2)[^1];
+        if(!RunStart().Split(oldRuns).SequenceEqual(RunStart().Split(newRuns))) return false;
+        var lengths=RunStart().Matches(oldRuns).Zip(RunStart().Matches(newRuns))
+            .Where(pair=>pair.First.Value!=pair.Second.Value).Take(2).ToArray();
+        return lengths.Length==1 && lengths[0].First.Value.TrimStart(',')==a[word].Length+":" &&
+            lengths[0].Second.Value.TrimStart(',')==b[word].Length+":";
+
+        static bool WholeWord(string text,FormatRange range) =>
+            range.Start>=0 && range.Start<=text.Length-range.Length &&
+            text.AsSpan(range.Start,range.Length).SequenceEqual(range.Text) &&
+            (range.Start==0 || !char.IsLetterOrDigit(text[range.Start-1])) &&
+            (range.Start+range.Length==text.Length || !char.IsLetterOrDigit(text[range.Start+range.Length]));
     }
 
     // Within rewritten passages, offsets alone don't identify repeated literals.
