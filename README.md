@@ -4,6 +4,8 @@
 
 [下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
+本地开发版另有 [Windows 审阅预览](docs/WORD.md)。独立窗口可以选择两稿比较、单稿修订或三稿复核，按风险筛选并保存已看进度。预览版尚未发布到 Releases。
+
 ## 快速开始
 
 从 Releases 的 **Assets** 下载对应平台的压缩包。两个版本都自带 .NET 10 运行时。解压后在程序所在目录打开终端，按**原稿在前、改稿在后**的顺序传入文件路径。

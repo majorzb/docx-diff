@@ -17,6 +17,21 @@
 ./dist/linux-x64/docx-diff examples/before.docx examples/after.docx --out examples/review
 ```
 
+运行 `./tests/example.sh` 在 `examples/verify/` 生成三份合成稿和复核报告，并核对 6 个审阅项和 2 个风险提示。再次运行会覆盖同名示例。
+
+## Windows 审阅预览与侧栏
+
+先完成上面的 CLI 构建。使用 Windows 本地目录中的项目副本和 PowerShell 7，保留 `dist/win-x64/`、`word/`、`docs/`、`examples/before.docx` 和生成的 `examples/verify/`。构建脚本调用 .NET Framework 4.8 自带的 C# 编译器，无需启动 Word。
+
+```powershell
+.\word\build.ps1 -Test -WithExample -Package
+.\word\build.ps1 -WithVsto -Test
+```
+
+- 不带参数时构建独立窗口 `word/bin/preview/docx-diff-review.exe`。`-Package` 生成 `dist/docx-diff-review-win-x64.zip`。`-WithExample` 加入上一节的 5 个示例文件，打包前请重新运行示例脚本，避免包含改过的稿件。
+- `-Test` 使用合成稿和实际 Windows CLI，离线测试三种模式、并发进度、取消、换窗、未保存、文件锁和定位失败等情形。检查两个宽度的控件布局，截图放在 `word/bin/`。测试使用模拟的 Word 窗口，不注册或加载插件。
+- `-WithVsto` 另需 Office 和 Word 互操作程序集及 VSTO 运行库，输出 `word/bin/DocxDiff.WordReview.dll`。这是宿主可引用的组件，独立预览包不带该 DLL。接入和限制见 [Windows 审阅预览](WORD.md)。
+
 ## 回归测试
 
 `./test.sh` 运行以下十组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
@@ -57,6 +72,7 @@ dotnet run --project tests/revision-views -c Release -- /path/to/pairs > verify.
 - [src/Analysis](../src/Analysis) 处理数值、表格和引用核查。
 - [src/Verification](../src/Verification) 处理三稿对应、逐词与格式复核及未决修订。
 - [src/Report](../src/Report) 包含离线 HTML 模板和报告生成代码。
+- [word](../word) 包含 Windows 独立预览程序、VSTO 审阅侧栏、构建脚本和离线测试。
 - [vendor/DocRefract.Core](../vendor/DocRefract.Core) 是基于 [DocRefract v0.2.4](https://github.com/jinyounghub/docrefract/tree/v0.2.4) 修改的 DOCX 比较核心。许可见 [licenses](../licenses)。
 
 ## 发布
