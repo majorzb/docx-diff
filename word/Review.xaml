@@ -1,0 +1,235 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#FAF9F6" TextElement.Foreground="#292923" TextElement.FontSize="14"
+      TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" TextOptions.TextFormattingMode="Display"
+      UseLayoutRounding="True" SnapsToDevicePixels="True" Language="zh-CN">
+  <Grid.Resources>
+    <SolidColorBrush x:Key="Ink" Color="#292923"/>
+    <SolidColorBrush x:Key="Muted" Color="#706D64"/>
+    <SolidColorBrush x:Key="Hairline" Color="#E5E2D9"/>
+    <SolidColorBrush x:Key="Rust" Color="#A2492D"/>
+    <SolidColorBrush x:Key="Green" Color="#32674E"/>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
+              <Border x:Name="wash" Background="Transparent" CornerRadius="8"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="wash" Property="Background" Value="#10545046"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="wash" Property="Background" Value="#20545046"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".42"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Ink}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="BorderBrush" Value="#D8D4C9"/>
+      <Setter Property="Background" Value="#FFFEFC"/>
+    </Style>
+    <Style x:Key="File" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="11"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="18,15">
+              <DockPanel>
+                <Path Data="M1,1 H12 L19,8 V24 H1 Z M12,1 V8 H19 M5,13 H15 M5,18 H12"
+                      Stroke="#A04C34" StrokeLineJoin="Round" StrokeThickness="1.4"
+                      VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <Path Data="M1,1 L6,6 L1,11" Stroke="#837D70" StrokeThickness="1.45"
+                      DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <StackPanel>
+                  <TextBlock Text="{TemplateBinding Tag}" FontSize="12" Foreground="{StaticResource Muted}"/>
+                  <TextBlock Text="{TemplateBinding Content}" FontSize="15" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#A45436"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Background" Value="#EFEDE7"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ToggleButton" x:Key="Switch">
+      <Setter Property="Foreground" Value="#58574F"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="11,7"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="surface" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#E8E5DD"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="surface" Property="Background" Value="#FFFFFF"/>
+                <Setter Property="Foreground" Value="#292923"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="RadioButton" BasedOn="{StaticResource Switch}"><Setter Property="Padding" Value="2,9"/></Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource Switch}"/>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Margin" Value="0,0,0,3"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                    Padding="13,11" CornerRadius="9">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="#ECEAE3"/></Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="row" Property="Background" Value="#FFFFFF"/>
+                <Setter TargetName="row" Property="BorderBrush" Value="#DED9CD"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Grid.Resources>
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+  <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+    <DockPanel x:Name="Top" LastChildFill="True" Margin="23,12">
+      <StackPanel x:Name="Brand" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+        <Path Data="M2,6 H15 V23 H2 Z M8,2 H21 V19 H17 M5,11 H12 M5,15 H10" Stroke="#BD603E"
+              StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              VerticalAlignment="Center" Margin="0,0,9,0"/>
+        <TextBlock Text="docx-diff" FontSize="23" FontFamily="Georgia" FontWeight="Bold" VerticalAlignment="Center"/>
+      </StackPanel>
+      <Button x:Name="Directory" Content="目录" Visibility="Collapsed" Padding="8,6"/>
+      <Button x:Name="Example" DockPanel.Dock="Right" Content="打开示例" Style="{StaticResource Quiet}"/>
+      <Button x:Name="Change" DockPanel.Dock="Right" Content="更换稿件" Visibility="Collapsed"/>
+      <Button x:Name="Refresh" DockPanel.Dock="Right" Visibility="Collapsed" Padding="10,8" ToolTip="重新分析" AutomationProperties.Name="重新分析">
+        <Path Stroke="#49463E" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M15,7 A7,7 0 1 0 15,11 M15,2 V7 H10"/>
+      </Button>
+      <Button x:Name="Notice" DockPanel.Dock="Right" Visibility="Collapsed" Content="提示" Foreground="{StaticResource Rust}" Padding="8,7"/>
+      <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" VerticalAlignment="Center" FontSize="13"/>
+    </DockPanel>
+  </Border>
+  <DockPanel Grid.Row="1" x:Name="Banner" Background="#F4EBDD" LastChildFill="True" Visibility="Collapsed">
+    <Button x:Name="Cancel" Content="取消" DockPanel.Dock="Right" Padding="12,6" Margin="0,3,8,3"/>
+    <TextBlock x:Name="Message" TextWrapping="Wrap" VerticalAlignment="Center" Margin="19,9" FontSize="13" Foreground="#784227"/>
+  </DockPanel>
+
+  <ScrollViewer Grid.Row="2" x:Name="StartPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid VerticalAlignment="Center" Margin="20,24,20,52">
+      <StackPanel x:Name="Setup" MaxWidth="520" HorizontalAlignment="Stretch">
+        <TextBlock x:Name="StartTitle" Text="审阅文稿" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="Hint" Foreground="{StaticResource Muted}" TextWrapping="Wrap" LineHeight="23" TextAlignment="Center" Margin="0,10,0,26"/>
+        <Border Background="#EBE9E1" CornerRadius="10" Padding="4" Margin="0,0,0,22">
+          <UniformGrid Rows="1">
+            <RadioButton x:Name="Pair" Content="两稿比较" GroupName="Mode"/>
+            <RadioButton x:Name="Revisions" Content="单稿修订" GroupName="Mode"/>
+            <RadioButton x:Name="Verify" Content="三稿复核" GroupName="Mode"/>
+          </UniformGrid>
+        </Border>
+        <Button x:Name="Base" Tag="基准稿" Style="{StaticResource File}"/>
+        <Button x:Name="Proposal" Tag="建议稿" Style="{StaticResource File}"/>
+        <Button x:Name="Saved" Tag="当前稿" Style="{StaticResource File}"/>
+        <Button x:Name="Analyze" Content="开始分析" Style="{StaticResource Primary}" Height="44" Margin="0,12,0,0" FontSize="15"/>
+        <TextBlock Text="只读分析  ·  文件仅在本机处理" Foreground="{StaticResource Muted}" TextAlignment="Center" FontSize="12" Margin="0,15,0,0"/>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+  <Grid x:Name="Workspace" Grid.Row="2" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border x:Name="Index" Background="#F2F1EB" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
+      <Grid Margin="14,21,14,10">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Margin="7,0,7,10">
+          <DockPanel>
+            <TextBlock x:Name="ProgressText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock x:Name="Total" FontSize="17" FontWeight="SemiBold" Text="审阅项"/>
+          </DockPanel>
+          <Border Background="#DFDCD1" Height="3" CornerRadius="2" Margin="0,13,0,18">
+            <Grid x:Name="Progress"><Border x:Name="Fill" Background="#BD6B4A" HorizontalAlignment="Left" CornerRadius="2"/></Grid>
+          </Border>
+          <Border BorderBrush="#DFDCD1" BorderThickness="1" CornerRadius="8" Background="#FFFEFC" Padding="11,8">
+            <DockPanel>
+              <Path Data="M13,7 A6,6 0 1 0 1,7 A6,6 0 1 0 13,7 M11,11 L16,16" Stroke="#7C776D"
+                    StrokeThickness="1.5" Margin="0,0,9,0" VerticalAlignment="Center"/>
+              <Grid>
+                <TextBlock x:Name="Placeholder" Text="搜索改动或位置" Foreground="#837F75" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <TextBox x:Name="Query" FontSize="13" BorderThickness="0" Background="Transparent" Padding="0" AutomationProperties.Name="搜索改动或位置"/>
+              </Grid>
+            </DockPanel>
+          </Border>
+          <WrapPanel Margin="0,12,0,0">
+            <CheckBox x:Name="Risks" Content="仅风险" Margin="0,0,5,0"/>
+            <CheckBox x:Name="Unread" Content="仅未看"/>
+          </WrapPanel>
+        </StackPanel>
+        <ListBox Grid.Row="1" x:Name="Items" Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="审阅项">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel>
+                <DockPanel Margin="0,0,0,5">
+                  <TextBlock Text="{Binding State}" DockPanel.Dock="Right" Foreground="{Binding StateColor}" FontSize="12" Margin="8,0,0,0"/>
+                  <TextBlock Text="{Binding Caption}" FontSize="12" Foreground="#706D64" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Summary}" FontSize="14" Foreground="{Binding Ink}" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="1" x:Name="NoRows" TextAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,24"/>
+      </Grid>
+    </Border>
+    <Grid x:Name="Reader" Grid.Column="1" Background="#FAF9F6">
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Article" MaxWidth="735" Margin="46,36,46,42"/>
+      </ScrollViewer>
+      <Border Grid.Row="1" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+        <DockPanel x:Name="Footer" Margin="24,13" LastChildFill="False">
+          <Button x:Name="Seen" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="标记已看" ToolTip="切换已看状态  Ctrl+Enter"/>
+          <Button x:Name="Locate" DockPanel.Dock="Right" Content="定位原文" Padding="9,8" Margin="0,0,5,0"/>
+          <Button x:Name="Previous" Padding="10,10" ToolTip="上一项  Shift+F8" AutomationProperties.Name="上一项">
+            <Path Stroke="#46453E" StrokeThickness="1.6" Data="M7,1 L1,7 L7,13"/>
+          </Button>
+          <TextBlock x:Name="Position" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13" Margin="7,0"/>
+          <Button x:Name="Next" Padding="10,10" ToolTip="下一项  F8" AutomationProperties.Name="下一项">
+            <Path Stroke="#46453E" StrokeThickness="1.6" Data="M1,1 L7,7 L1,13"/>
+          </Button>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Grid>

@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Windows.Forms;
+
 
 namespace DocxDiff.WordReview
 {
@@ -58,10 +62,31 @@ namespace DocxDiff.WordReview
             var watch = Stopwatch.StartNew();
             while (Busy && watch.Elapsed.TotalSeconds < 40)
             {
-                Application.DoEvents();
+                View.Dispatcher.Invoke(DispatcherPriority.Background, new Action(delegate { }));
                 Thread.Sleep(10);
             }
             Assert(!Busy, "UI callback timed out");
+        }
+
+        private void Arrange(int width, int height)
+        {
+            var size = new Size(width, height);
+            View.Measure(size);
+            View.Arrange(new Rect(size));
+            View.UpdateLayout();
+            View.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(delegate { }));
+            View.UpdateLayout();
+        }
+
+        private void Snapshot(string name, int width, int height)
+        {
+            Arrange(width, height);
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(View);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var output = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preview-" + name + ".png")))
+                encoder.Save(output);
         }
 
         private static string Document(string template, string folder, string name, string xml)
@@ -103,9 +128,32 @@ namespace DocxDiff.WordReview
             Assert(Target.Excerpt(p, part) == null, "Empty span");
         }
 
+        private static void TestInlines()
+        {
+            const string anchor = "body/p[0003]";
+            var draft = new InlineText();
+            draft.Record(anchor, "斜体", new ReportData.Segment { start = 20, length = 3, value = "开启" });
+            draft.Record(anchor, "加粗", new ReportData.Segment { start = 21, length = 1, value = "开启" });
+            draft.Record(anchor, "上下标", new ReportData.Segment { start = 21, length = 1, value = "下标" });
+            var block = new TextBlock { FontSize = 18 };
+            var edits = new[] { new ReportData.Segment { start = 1, length = 3 },
+                new ReportData.Segment { start = 2, length = 1 }, new ReportData.Segment { start = 4, length = 0 } };
+            draft.Draw(block, "…H2O.", anchor, 19, Brushes.Green, edits);
+            var runs = block.Inlines.OfType<Run>().ToArray();
+            var two = runs.Single(r => r.Text == "2");
+            Assert(String.Concat(runs.Select(r => r.Text)) == "…H2O│.", "Overlapping changes must not duplicate text");
+            Assert(two.FontStyle == FontStyles.Italic && two.FontWeight == FontWeights.Bold &&
+                two.BaselineAlignment == BaselineAlignment.Subscript && two.Background == Brushes.Green, "Overlapping formats");
+            Assert(runs.Last().FontStyle == FontStyles.Normal && runs.Last().Background == null, "End of styled range");
+            block = new TextBlock();
+            draft.Draw(block, "…H2O.", "body/p[0004]", 19, Brushes.Green, edits);
+            Assert(block.Inlines.OfType<Run>().All(r => r.FontStyle == FontStyles.Normal), "Formatting stays with its paragraph");
+        }
+
         private static void RunSmoke(string cli, string template, string dir)
         {
             TestLocation();
+            TestInlines();
             string basis = Document(template, dir, "稿件 A & B", Para("calculated", 298, true));
             string proposal = Document(template, dir, "改写", Para("evaluated", 300, false));
             string result = Document(template, dir, "结果", Para("evaluated", 298, true) + Para("Control", 4, false));
@@ -116,6 +164,7 @@ namespace DocxDiff.WordReview
             var full = pair.Run(cancel);
             Assert(full.Cards.Count == 2 && full.Cards.All(c => c.Risk), "Pair risks");
             Assert(full.Cards.All(c => c.Target != null), "Body navigation");
+            Assert(full.Cards.Any(c => c.Target.Matches("evaluated at 300 K.", "evaluated")), "Pair selects a changed word");
             Assert(new Analysis(cli, Mode.Pair, result, result).Run(cancel).Cards.Count == 0, "CLI zero exit");
             var revisions = new Analysis(cli, Mode.Revisions, tracked).Run(cancel);
             Assert(revisions.Cards.Count == 1 && revisions.RevisionMarks > 0 && revisions.Cards[0].Target == null, "Revision view");
@@ -144,14 +193,19 @@ namespace DocxDiff.WordReview
             var window = new FakeWindow { Path = result, Body = "evaluated at 298 K.\rControl at 4 K.\r" };
             using (var pane = new ReviewPane(cli, window, dir))
             {
-                pane.Size = new Size(390, 780);
-                pane.CreateControl();
+
+                pane.Arrange(390, 780);
                 pane.SetInputs(Mode.Verify, basis, proposal, null);
                 pane.Analyze();
                 pane.Drain();
-                Assert(pane.report != null && pane.shown.Count == 3, "Triple UI: " + pane.message.Text);
-                Assert(pane.heading.Text.Contains("部分采纳") && pane.heading.Text.Contains("第 1 段") &&
-                    pane.detail.Text.Contains("298"), "Mixed decisions");
+                Assert(pane.report != null && pane.shown.Count == 3, "Triple UI: " + pane.Find<TextBlock>("Message").Text);
+                Assert(pane.Selected.Title.Contains("部分采纳") && pane.Selected.Place.Contains("第 1 段") &&
+                    pane.Selected.Details.Contains("298"), "Mixed decisions");
+                var markedWords = pane.article.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
+                    .SelectMany(s => s.Children.OfType<TextBlock>()).SelectMany(b => b.Inlines.OfType<Run>())
+                    .Where(r => r.Text == "calculated" || r.Text == "evaluated").ToArray();
+                Assert(markedWords.Select(r => r.FontStyle).SequenceEqual(new[] { FontStyles.Italic, FontStyles.Normal, FontStyles.Italic }),
+                    "The text item shows known emphasis for each draft separately");
                 pane.Act(true);
                 pane.Drain();
                 Assert(window.Selections == 1, "UI location");
@@ -161,15 +215,20 @@ namespace DocxDiff.WordReview
                 Assert(window.Selections == 1, "Repeated text selected");
                 pane.Act(false);
                 pane.Drain();
-                pane.unread.Checked = true;
+                pane.unread.IsChecked = true;
                 Assert(pane.shown.Count == 2, "Unread filter");
-                pane.risks.Checked = true;
+                pane.risks.IsChecked = true;
                 Assert(pane.shown.Count == 1 && pane.Selected.Risk, "Risk filter");
                 pane.query.Text = "missing";
-                Assert(pane.shown.Count == 0 && !pane.seen.Enabled, "Empty results");
+                Assert(pane.shown.Count == 0 && !pane.seen.IsEnabled, "Empty results");
                 pane.Analyze();
                 pane.Drain();
                 Assert(pane.marked.Count == 1, "Restore progress");
+                Assert(pane.query.Text == "missing" && pane.shown.Count == 0, "Refresh preserves current filters");
+                pane.query.Clear();
+                pane.unread.IsChecked = pane.risks.IsChecked = false;
+                pane.list.SelectedIndex = 0;
+                Assert(pane.Selected.Target != null, "Navigation test has a target");
                 window.Saved = false;
                 pane.Act(true);
                 Assert(pane.report == null && window.Selections == 1, "Unsaved item");
@@ -185,28 +244,38 @@ namespace DocxDiff.WordReview
             }
             using (var pane = new ReviewPane(cli, null, dir))
             {
-                pane.CreateControl();
-                if (pane.example.Visible)
+                pane.Arrange(390, 780);
+                pane.Snapshot("home", 1040, 740);
+                if (pane.Find<Button>("Example").Visibility == Visibility.Visible)
                 {
-                    pane.example.PerformClick();
+                    pane.Find<Button>("Example").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     pane.Drain();
                     Assert(pane.shown.Count == 6 && pane.shown.Count(c => c.Risk) == 2, "Packaged example");
+                    pane.Snapshot("desktop", 1080, 780);
+                    Assert(!pane.narrow && pane.list.ActualWidth > 230 && pane.article.ActualWidth > 480, "Wide layout");
+                    pane.Snapshot("320", 320, 730);
+                    Assert(pane.narrow && pane.article.ActualWidth > 235 && pane.Find<Grid>("Reader").Visibility == Visibility.Visible, "Pane layout");
+                    pane.SetIndex(true);
+                    pane.Snapshot("index", 360, 735);
+                    Assert(pane.Find<Border>("Index").Visibility == Visibility.Visible && pane.list.ActualHeight > 200, "Narrow index");
+                    pane.SetIndex(false);
+                    pane.risks.IsChecked = true;
+                    pane.MoveBy(1);
+                    pane.Snapshot("risk", 390, 740);
+                    pane.Snapshot("wide-risk", 1000, 735);
+                    Assert(pane.Selected.Risk && pane.shown.Count == 2, "Example risk navigation");
+                    pane.SetInputs(Mode.Pair, pane.examples[0], null, pane.examples[1]);
+                    pane.Analyze();
+                    pane.Drain();
+                    Assert(pane.shown.Count > 1 && pane.shown.Any(c => c.Risk), "Example pair");
+                    pane.Snapshot("pair", 1000, 735);
                 }
                 pane.SetInputs(Mode.Verify, basis, proposal, result);
                 pane.Analyze();
                 pane.Drain();
-                Assert(pane.report != null && !pane.locate.Visible, "Standalone preview");
-                foreach (int width in new[] { 320, 550 })
-                {
-                    pane.Size = new Size(width, 770);
-                    pane.PerformLayout();
-                    Assert(pane.detail.Height > 100 && pane.list.Height > 50 && pane.run.Visible, "Pane layout");
-                    using (var image = new Bitmap(width, pane.Height))
-                    {
-                        pane.DrawToBitmap(image, pane.ClientRectangle);
-                        image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preview-" + width + ".png"), ImageFormat.Png);
-                    }
-                }
+                Assert(pane.report != null && pane.locate.Visibility == Visibility.Collapsed, "Standalone preview");
+                pane.Arrange(350, 630);
+                Assert(pane.narrow && pane.article.ActualWidth > 225, "Compact layout");
                 File.Copy(basis, proposal, true);
                 pane.Act(false);
                 pane.Drain();
@@ -222,9 +291,7 @@ namespace DocxDiff.WordReview
             Directory.CreateDirectory(dir);
             try
             {
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                Control.CheckForIllegalCrossThreadCalls = true;
+                new Application();
                 RunSmoke(args[0], args[1], dir);
                 Console.WriteLine("Windows offline checks passed: " + checks);
                 return 0;

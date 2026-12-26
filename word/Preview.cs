@@ -1,7 +1,6 @@
 using System;
-using System.Drawing;
 using System.IO;
-using System.Windows.Forms;
+using System.Windows;
 
 namespace DocxDiff.WordReview
 {
@@ -10,30 +9,28 @@ namespace DocxDiff.WordReview
         [STAThread]
         private static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            var app = new Application();
             var exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docx-diff.exe");
-            using (var form = new Form { Text = "docx-diff  ·  只读审阅预览", StartPosition = FormStartPosition.CenterScreen,
-                MinimumSize = new Size(350, 480), ClientSize = new Size(550, 770), AutoScaleMode = AutoScaleMode.Font })
-            using (var pane = new ReviewPane(exe, null) { Dock = DockStyle.Fill })
-            using (var closing = new Timer { Interval = 100 })
+            using (var pane = new ReviewPane(exe, null))
             {
-                form.Controls.Add(pane);
-                form.FormClosing += delegate(object sender, FormClosingEventArgs e) {
-                    if (!pane.Busy || e.CloseReason != CloseReason.UserClosing) return;
+                var window = new Window { Title = "docx-diff  ·  文稿审阅", WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                    MinWidth = 336, MinHeight = 460, Width = Math.Min(1110, SystemParameters.WorkArea.Width),
+                    Height = Math.Min(800, SystemParameters.WorkArea.Height), Content = pane.View };
+                bool closing = false;
+                window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
+                    if (!pane.Busy) return;
                     e.Cancel = true;
+                    closing = true;
                     pane.Cancel();
-                    form.Enabled = false;
-                    closing.Start();
                 };
-                closing.Tick += delegate { if (!pane.Busy) form.Close(); };
+                pane.Finished += delegate { if (closing) window.Close(); };
                 if (args.Length > 0 && args.Length <= 3)
                 {
                     pane.SetInputs(args.Length == 1 ? Mode.Revisions : args.Length == 2 ? Mode.Pair : Mode.Verify,
                         args.Length > 1 ? args[0] : null, args.Length == 3 ? args[1] : null, args[args.Length - 1]);
-                    form.Shown += delegate { pane.Analyze(); };
+                    window.Loaded += delegate { pane.Analyze(); };
                 }
-                Application.Run(form);
+                app.Run(window);
             }
         }
     }

@@ -1,78 +1,48 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using Microsoft.Win32;
 
 namespace DocxDiff.WordReview
 {
-    internal sealed partial class ReviewPane : UserControl
+    // One WPF surface, hosted either directly or through the VSTO WinForms adapter.
+    internal sealed partial class ReviewPane : IDisposable
     {
+        public readonly Grid View;
         private readonly string cli, progressRoot;
         private readonly IWindow window;
         private readonly string[] paths = new string[3];
-        private readonly RadioButton[] modes = new RadioButton[3];
-        private Mode Current;
-        private readonly Button[] files = { ButtonFor("基准稿"), ButtonFor("建议稿"), ButtonFor("当前稿") };
-        private readonly Button run = ButtonFor("开始分析"), seen = ButtonFor("标记已看"), locate = ButtonFor("定位正文");
-        private readonly Button previous = ButtonFor("上一项"), next = ButtonFor("下一项");
-        private readonly TextBox query = new TextBox { AccessibleName = "搜索内容、章节或位置" };
-        private readonly CheckBox risks = new CheckBox { Text = "仅风险", AutoSize = true };
-        private readonly CheckBox unread = new CheckBox { Text = "仅未看", AutoSize = true };
-        private readonly ListBox list = new ListBox { IntegralHeight = false, AccessibleName = "审阅项", HorizontalScrollbar = true };
-        private readonly TextBox detail = new TextBox {
-            ReadOnly = true, Multiline = true, BackColor = SystemColors.Window, MaxLength = 0,
-            BorderStyle = BorderStyle.None, AccessibleName = "改动详情", ScrollBars = ScrollBars.Vertical
-        };
-        private readonly Label heading = new Label { AutoSize = true, Padding = new Padding(6, 5, 6, 5), UseMnemonic = false };
-        private static readonly Color Accent = SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(23, 78, 123);
-        private static readonly Color Paper = SystemInformation.HighContrast ? SystemColors.Window : Color.FromArgb(244, 247, 250);
-        private static readonly Color Border = SystemInformation.HighContrast ? SystemColors.WindowFrame : Color.FromArgb(199, 211, 223);
-        private readonly Label counts = new Label { AutoSize = true, UseMnemonic = false };
-        private readonly Label message = new Label { AutoSize = true, UseMnemonic = false };
-        private readonly Button notices = ButtonFor("提示");
-        private readonly Button example = ButtonFor("打开示例");
-        private readonly ToolTip tips = new ToolTip();
-        private readonly TableLayoutPanel review = Column();
-        private readonly TableLayoutPanel setup = Column();
+        private readonly RadioButton[] modes;
+        private readonly Button[] files;
+        private readonly string[] examples;
+        private readonly StackPanel article;
+        private readonly TextBox query;
+        private readonly CheckBox risks, unread;
+        private readonly ListBox list;
+        private readonly Button seen, locate;
         private Analysis analysis;
         private Review report;
         private SeenStore store;
         private HashSet<string> marked = new HashSet<string>();
         private List<Card> shown = new List<Card>();
         private CancellationTokenSource work;
+        private bool disposed, narrow, showIndex, filtering;
+        private Mode Current;
+        public event Action Finished;
 
-        private static Button ButtonFor(string label)
+        private T Find<T>(string name) where T : FrameworkElement { return (T)View.FindName(name); }
+        private void Show(string name, bool value)
         {
-            var button = new Button { Text = label, AccessibleName = label, AutoSize = true, UseMnemonic = false,
-                FlatStyle = FlatStyle.Flat, BackColor = SystemColors.Window, ForeColor = SystemColors.WindowText,
-                MinimumSize = new Size(0, 29), Padding = new Padding(4, 1, 4, 1) };
-            button.FlatAppearance.BorderColor = Border;
-            return button;
+            Find<FrameworkElement>(name).Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         }
-
-        private static TableLayoutPanel Column()
-        {
-            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            return table;
-        }
-
-        private static void Row(TableLayoutPanel table, Control child, int share = 0)
-        {
-            int row = table.RowCount++;
-            table.RowStyles.Add(share > 0 ? new RowStyle(SizeType.Percent, share) : new RowStyle(SizeType.AutoSize));
-            child.Dock = DockStyle.Fill;
-            table.Controls.Add(child, 0, row);
-        }
-
-        private static FlowLayoutPanel Line(params Control[] controls)
-        {
-            var line = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty };
-            line.Controls.AddRange(controls);
-            return line;
-        }
+        private void Text(string name, string value) { Find<TextBlock>(name).Text = value; }
+        private void OnClick(string name, Action action) { Find<Button>(name).Click += delegate { action(); }; }
 
         public ReviewPane(string executable, IWindow host, string progressDirectory = null)
         {
@@ -80,124 +50,77 @@ namespace DocxDiff.WordReview
             window = host;
             progressRoot = progressDirectory ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "docx-diff", "seen");
-            SuspendLayout();
-            Font = SystemFonts.MessageBoxFont;
-            AutoScaleMode = AutoScaleMode.Font;
-            AutoScroll = true;
-            Padding = new Padding(8);
-            BackColor = Paper;
-            var page = Column();
-            page.MinimumSize = new Size(285, 555);
-            Controls.Add(page);
-            setup.AutoSize = true;
-            var tabs = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 36, Margin = Padding.Empty };
-            string[] titles = { "两稿比较", "单稿修订", "三稿复核" };
+            using (var resource = typeof(ReviewPane).Assembly.GetManifestResourceStream("Review.xaml"))
+                View = (Grid)XamlReader.Load(resource);
+            modes = new[] { Find<RadioButton>("Pair"), Find<RadioButton>("Revisions"), Find<RadioButton>("Verify") };
+            files = new[] { Find<Button>("Base"), Find<Button>("Proposal"), Find<Button>("Saved") };
+            article = Find<StackPanel>("Article");
+            list = Find<ListBox>("Items");
+            query = Find<TextBox>("Query");
+            risks = Find<CheckBox>("Risks");
+            unread = Find<CheckBox>("Unread");
+            seen = Find<Button>("Seen");
+            locate = Find<Button>("Locate");
+            examples = new[] { "基准稿.docx", "建议稿.docx", "结果稿.docx" }
+                .Select(n => Path.Combine(Path.GetDirectoryName(cli), "examples", n)).ToArray();
             for (int i = 0; i < modes.Length; i++)
             {
                 int index = i;
-                var tab = modes[i] = new RadioButton { Appearance = Appearance.Button, Text = titles[i],
-                    Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, FlatStyle = FlatStyle.Flat,
-                    BackColor = SystemColors.Window };
-                tab.FlatAppearance.BorderColor = Border;
-                tab.FlatAppearance.CheckedBackColor = Accent;
-                tab.CheckedChanged += delegate {
-                    tab.ForeColor = tab.Checked ? SystemColors.HighlightText : SystemColors.WindowText;
-                    tab.FlatAppearance.MouseOverBackColor = tab.Checked ? Accent : Paper;
-                    if (tab.Checked) { Current = (Mode)index; ResetReport(); }
-                };
-                tabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / modes.Length));
-                tabs.Controls.Add(tab, i, 0);
+                modes[i].Checked += delegate { Current = (Mode)index; ResetReport(); };
+                files[i].Click += delegate { Choose(index); };
             }
-            Row(setup, tabs);
-            for (int i = 0; i < files.Length; i++)
-            {
-                int index = i;
-                var file = files[i];
-                file.TextAlign = ContentAlignment.MiddleLeft;
-                file.AutoSize = false;
-                file.AutoEllipsis = true;
-                file.Click += delegate { Choose(index); };
-                Row(setup, file);
-            }
-            Row(page, setup);
-            run.BackColor = Accent;
-            run.ForeColor = SystemColors.HighlightText;
-            run.FlatAppearance.BorderColor = Accent;
-            Row(page, Line(run, example, notices));
-            string examples = Path.Combine(Path.GetDirectoryName(executable), "examples");
-            string basis = Path.Combine(examples, "基准稿.docx"), proposal = Path.Combine(examples, "建议稿.docx"),
-                saved = Path.Combine(examples, "结果稿.docx");
-            example.Visible = host == null && File.Exists(basis) && File.Exists(proposal) && File.Exists(saved);
-            example.Click += delegate {
-                SetInputs(Mode.Verify, basis, proposal, saved);
+            files[2].IsEnabled = host == null;
+            OnClick("Analyze", Analyze);
+            OnClick("Refresh", Analyze);
+            OnClick("Change", ResetReport);
+            OnClick("Example", delegate {
+                SetInputs(Mode.Verify, examples[0], examples[1], examples[2]);
                 Analyze();
+            });
+            OnClick("Notice", delegate {
+                if (report != null) MessageBox.Show(report.Notice, "提取与修订提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            });
+            OnClick("Cancel", Cancel);
+            OnClick("Directory", delegate { SetIndex(!showIndex); });
+            OnClick("Previous", delegate { MoveBy(-1); });
+            OnClick("Next", delegate { MoveBy(1); });
+            OnClick("Seen", delegate { Act(false); });
+            OnClick("Locate", delegate { Act(true); });
+            query.TextChanged += delegate { Show("Placeholder", query.Text.Length == 0); Filter(); };
+            foreach (var filter in new[] { unread, risks })
+            {
+                filter.Checked += delegate { Filter(); };
+                filter.Unchecked += delegate { Filter(); };
+            }
+            list.SelectionChanged += delegate { if (!filtering) Display(); };
+            list.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                if (narrow && ItemsControl.ContainerFromElement(list, e.OriginalSource as DependencyObject) is ListBoxItem)
+                    SetIndex(false);
             };
-            Row(page, message);
-            Row(page, review, 100);
-            var search = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
-            search.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            search.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            search.Controls.Add(new Label { Text = "搜索", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-            query.Dock = DockStyle.Fill;
-            search.Controls.Add(query, 1, 0);
-            Row(review, search);
-            counts.Margin = new Padding(3, 5, 0, 4);
-            Row(review, Line(risks, unread, counts));
-            list.BorderStyle = BorderStyle.FixedSingle;
-            Row(review, list, 32);
-            Row(review, Line(previous, next, seen, locate));
-            Row(review, heading);
-            var paper = new Panel { BackColor = SystemColors.Window, Padding = new Padding(7, 6, 0, 6) };
-            detail.Dock = DockStyle.Fill;
-            paper.Controls.Add(detail);
-            Row(review, paper, 68);
-            risks.CheckedChanged += delegate { Filter(); };
-            unread.CheckedChanged += delegate { Filter(); };
-            query.TextChanged += delegate { Filter(); };
-            list.SelectedIndexChanged += delegate { Display(); };
-            previous.Click += delegate { MoveBy(-1); };
-            next.Click += delegate { MoveBy(1); };
-            seen.Click += delegate { Act(false); };
-            locate.Click += delegate { Act(true); };
-            run.Click += delegate { if (Busy) Cancel(); else Analyze(); };
-            notices.Click += delegate {
-                if (report != null) MessageBox.Show(this, report.Notice, "提取与修订提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            };
-            tips.SetToolTip(seen, "只记录已看进度，不改变 Word 修订或采纳判定。Ctrl+Enter");
-            tips.SetToolTip(next, "下一项  F8");
-            tips.SetToolTip(previous, "上一项  Shift+F8");
-            tips.SetToolTip(query, "可按改动、位置、属性、判定或章节筛选");
-            locate.Visible = host != null;
-            files[2].Enabled = host == null;
-            modes[0].Checked = true;
-            ResumeLayout(true);
+            View.PreviewKeyDown += Keys;
+            View.SizeChanged += delegate { Layout(); };
+            Find<Grid>("Progress").SizeChanged += delegate { UpdateProgress(); };
+            modes[0].IsChecked = true;
         }
 
         private Card Selected { get { return list.SelectedIndex < 0 ? null : shown[list.SelectedIndex]; } }
         public bool Busy { get { return work != null; } }
         public void Cancel() { if (work != null) work.Cancel(); }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { Cancel(); tips.Dispose(); }
-            base.Dispose(disposing);
-        }
+        public void Dispose() { disposed = true; Cancel(); }
 
         private void Choose(int index)
         {
-            using (var dialog = new OpenFileDialog { Filter = "Word 文档 (*.docx)|*.docx", CheckFileExists = true,
-                Multiselect = false, RestoreDirectory = true, Title = "选择" + files[index].AccessibleName })
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                paths[index] = dialog.FileName;
-                ResetReport();
-            }
+            var dialog = new OpenFileDialog { Filter = "Word 文档 (*.docx)|*.docx", CheckFileExists = true,
+                Multiselect = false, RestoreDirectory = true, Title = "选择" + files[index].Tag };
+            if (dialog.ShowDialog() != true) return;
+            paths[index] = dialog.FileName;
+            ResetReport();
         }
 
         internal void SetInputs(Mode type, string baseline, string proposal, string current)
         {
             if (Busy) throw new InvalidOperationException();
-            modes[(int)type].Checked = true;
+            modes[(int)type].IsChecked = true;
             paths[0] = baseline;
             paths[1] = proposal;
             paths[2] = current;
@@ -208,23 +131,83 @@ namespace DocxDiff.WordReview
         {
             report = null;
             analysis = null;
+            store = null;
             marked.Clear();
-            files[0].Visible = Current != Mode.Revisions;
-            files[1].Visible = Current == Mode.Verify;
-            files[2].AccessibleName = Current == Mode.Verify ? "结果稿" : Current == Mode.Revisions ? "修订稿" : "当前稿";
+            shown.Clear();
+            list.ItemsSource = null;
+            article.Children.Clear();
+            showIndex = false;
+            Show("Base", Current != Mode.Revisions);
+            Show("Proposal", Current == Mode.Verify);
+            files[2].Tag = Current == Mode.Verify ? "结果稿" : Current == Mode.Revisions ? "修订稿" : "当前稿";
             if (window != null) paths[2] = null;
             for (int i = 0; i < files.Length; i++)
             {
-                files[i].Text = paths[i] == null ? (i == 2 && window != null ? "当前 Word 窗口 · 已保存的 DOCX" :
-                    "选择" + files[i].AccessibleName + "…") : files[i].AccessibleName + "　" + Path.GetFileName(paths[i]);
-                tips.SetToolTip(files[i], paths[i] ?? files[i].Text);
+                files[i].Content = paths[i] != null ? Path.GetFileName(paths[i]) :
+                    i == 2 && window != null ? "当前 Word 窗口" : "选择" + files[i].Tag + "…";
+                files[i].ToolTip = paths[i] ?? files[i].Tag;
             }
-            notices.Visible = false;
-            review.Enabled = false;
-            risks.Checked = unread.Checked = false;
+            risks.IsChecked = unread.IsChecked = false;
             query.Clear();
-            Filter();
-            Status(Current == Mode.Revisions ? "对比全部拒绝和全部接受后的变化。" : "按全部接受后视图比较已保存的文件。");
+            Text("Hint", Current == Mode.Verify ? "核对哪些建议被保留，以及结果稿中额外的改动。" :
+                Current == Mode.Revisions ? "查看同一份文稿全部拒绝和全部接受修订后的差异。" :
+                "按接受修订后的视图，对照两份已保存的 Word 文稿。");
+            Status("");
+            Layout();
+        }
+
+        private void SetIndex(bool open)
+        {
+            showIndex = open;
+            Layout();
+            if (open && list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
+        }
+
+        private void Layout()
+        {
+            double width = View.ActualWidth;
+            narrow = width < 770;
+            bool reading = report != null;
+            Show("Brand", !reading || !narrow);
+            Show("StartPage", !reading);
+            Show("Workspace", reading);
+            Show("Change", reading);
+            Show("Refresh", reading);
+            Show("Example", !reading && window == null && examples.All(File.Exists));
+            Show("Notice", reading && report.Notice.Length != 0);
+            Show("Directory", reading && narrow);
+            Show("Index", !narrow || showIndex);
+            Show("Reader", !narrow || !showIndex);
+            Show("Locate", window != null);
+            Find<Button>("Directory").Content = showIndex ? "返回" : "目录";
+            Find<Button>("Change").Content = narrow ? "换稿" : "更换稿件";
+            string title = reading ? Path.GetFileName(analysis.Paths.Last()) : "";
+            Text("Title", reading && !narrow ? modes[(int)Current].Content + "   /   " + title : title);
+            Find<TextBlock>("Title").ToolTip = reading ? String.Join("\n", analysis.Paths) : null;
+            Find<DockPanel>("Top").Margin = narrow ? new Thickness(10, 9, 10, 9) : new Thickness(24, 12, 24, 12);
+            Find<DockPanel>("Footer").Margin = narrow ? new Thickness(8, 10, 8, 10) : new Thickness(28, 15, 28, 15);
+            var columns = Find<Grid>("Workspace").ColumnDefinitions;
+            columns[0].Width = narrow ? new GridLength(showIndex ? 1 : 0, GridUnitType.Star) :
+                new GridLength(Math.Max(276, Math.Min(338, width * .30)));
+            columns[1].Width = new GridLength(narrow && showIndex ? 0 : 1, GridUnitType.Star);
+            article.Margin = narrow ? new Thickness(20, 23, 20, 32) : new Thickness(44, 35, 44, 45);
+            if (reading && !filtering) Display(false);
+        }
+
+        private void Keys(object sender, KeyEventArgs e)
+        {
+            if (Busy || report == null) return;
+            if (e.Key == Key.F8) MoveBy(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) Act(false);
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                if (narrow) SetIndex(true);
+                query.Focus();
+                query.SelectAll();
+            }
+            else if (narrow && showIndex && (e.Key == Key.Escape || e.Key == Key.Enter)) SetIndex(false);
+            else return;
+            e.Handled = true;
         }
     }
 }

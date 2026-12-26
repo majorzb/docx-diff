@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using Word = Microsoft.Office.Interop.Word;
 
 namespace DocxDiff.WordReview
@@ -31,6 +34,17 @@ namespace DocxDiff.WordReview
         private static void Save(Word.Document doc, string path)
         {
             doc.SaveAs2(FileName: path, FileFormat: Word.WdSaveFormat.wdFormatXMLDocument, AddToRecentFiles: false);
+        }
+
+        private static void Drain(ReviewPane pane)
+        {
+            var watch = Stopwatch.StartNew();
+            while (pane.Busy && watch.Elapsed.TotalSeconds < 60)
+            {
+                pane.View.Dispatcher.Invoke(DispatcherPriority.Background, new Action(delegate { }));
+                Thread.Sleep(10);
+            }
+            if (pane.Busy) throw new TimeoutException("Word-hosted review did not finish");
         }
 
         private static void Test(string cli, string dir)
@@ -96,6 +110,29 @@ namespace DocxDiff.WordReview
                 Check(verify.RevisionMarks == 0 && item != null && item.Title.Contains("已采纳"),
                     "verify actual Word acceptance");
                 Check(bound.Select(item.Target) && first.Selection.Text == "evaluated", "select CLI evidence in Word");
+                // Drive the same control used by VSTO, without registering or
+                // loading an add-in. The selection is in the real Word document.
+                using (var control = new WordHost.HostControl(cli, bound) { Width = 380, Height = 750 })
+                {
+                    control.CreateControl();
+                    var pane = control.Pane;
+                    pane.SetInputs(Mode.Pair, basis, null, null);
+                    pane.Analyze();
+                    Drain(pane);
+                    var locate = (Button)pane.View.FindName("Locate");
+                    Check(locate.IsEnabled && locate.Visibility == Visibility.Visible, "pane loaded a saved pair");
+                    doc.Range(0, 3).Select();
+                    locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Drain(pane);
+                    Check(first.Selection.Text == "evaluated", "pane selects only the changed word");
+                    pane.SetInputs(Mode.Verify, basis, revised, null);
+                    pane.Analyze();
+                    Drain(pane);
+                    doc.Range(0, 3).Select();
+                    locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Drain(pane);
+                    Check(first.Selection.Text == "evaluated", "three-draft pane selection");
+                }
                 Check(doc.Saved, "final selection leaves document saved");
             }
             finally

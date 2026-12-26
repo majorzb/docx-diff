@@ -37,6 +37,22 @@ namespace DocxDiff.WordReview
             public string before { get; set; }
             public string after { get; set; }
         }
+        internal class Segment
+        {
+            public int start { get; set; }
+            public int length { get; set; }
+            public string value { get; set; }
+        }
+        internal class Span
+        {
+            public string property { get; set; }
+            public Segment before { get; set; }
+            public Segment after { get; set; }
+            public bool Format
+            {
+                get { return before != null && before.value != null || after != null && after.value != null; }
+            }
+        }
         internal class Row
         {
             public string id { get; set; }
@@ -53,6 +69,7 @@ namespace DocxDiff.WordReview
             public Context beforeContext { get; set; }
             public Context afterContext { get; set; }
             public Style[] styleChanges { get; set; }
+            public Span[] reviewSpans { get; set; }
         }
         internal class Finding : Row
         {
@@ -76,6 +93,7 @@ namespace DocxDiff.WordReview
             public string value { get; set; }
             public string source { get; set; }
             public string context { get; set; }
+            public int? start { get; set; }
             public int? contextStart { get; set; }
             public int? length { get; set; }
         }
@@ -95,6 +113,8 @@ namespace DocxDiff.WordReview
         public string Id, Title, Details, Section, Location;
         public bool Risk, Pending;
         public Target Target;
+        public ReportData.Row Data;
+        public ReportData.Pending Revision;
         public string Place
         {
             get
@@ -138,6 +158,7 @@ namespace DocxDiff.WordReview
     {
         internal const int MaxLength = 32 * 1024 * 1024;
         public readonly List<Card> Cards = new List<Card>();
+        public readonly InlineText Baseline = new InlineText(), Proposal = new InlineText(), Saved = new InlineText();
         public string Key, Notice;
         public string[] Hashes;
         public int RevisionMarks;
@@ -150,18 +171,18 @@ namespace DocxDiff.WordReview
             {"partial","部分采纳"}, {"rewritten","另有改写"}, {"extra","额外修改"}, {"uncertain","无法确定"}
         };
 
-        private static string Label(string name)
+        internal static string Label(string name)
         {
             string value;
             return Labels.TryGetValue(name, out value) ? value : name;
         }
 
-        private static string Value(string value)
+        internal static string Value(string value)
         {
             return value == null ? "无对应项" : value.Length == 0 ? "∅" : value;
         }
 
-        private static string Value(ReportData.Evidence evidence)
+        internal static string Value(ReportData.Evidence evidence)
         {
             return evidence == null ? "无对应项" : Value(evidence.value) +
                 (evidence.source == null ? "" : "  ·  " + evidence.source);
@@ -169,7 +190,7 @@ namespace DocxDiff.WordReview
 
         private static Card Entry(ReportData.Row row, string action, string anchor, StringBuilder text)
         {
-            var card = new Card { Id = row.id, Title = Label(action) + " · " + Label(row.category),
+            var card = new Card { Data = row, Id = row.id, Title = Label(action) + " · " + Label(row.category),
                 Location = anchor, Risk = row.risks != null && row.risks.Length > 0 };
             if (card.Risk)
             {
@@ -190,9 +211,21 @@ namespace DocxDiff.WordReview
             foreach (var style in change.styleChanges ?? new ReportData.Style[0])
                 text.AppendLine().AppendLine(style.source + " · " + style.property)
                     .AppendLine((style.before ?? "未设置") + " → " + (style.after ?? "未设置"));
+            foreach (var span in change.reviewSpans ?? new ReportData.Span[0])
+            {
+                Baseline.Record(change.beforeAnchor, span.property, span.before);
+                Saved.Record(change.afterAnchor, span.property, span.after);
+                if (span.Format) text.AppendLine(span.property + "  " + (span.before == null ? "∅" : span.before.value) +
+                    " → " + (span.after == null ? "∅" : span.after.value));
+            }
             card.Details = text.ToString().TrimEnd();
             if (RevisionMarks == 0 && change.operation != "split" && change.operation != "merge")
-                card.Target = Target.Paragraph(change.afterAnchor, change.afterText);
+            {
+                var part = (change.reviewSpans ?? new ReportData.Span[0]).Select(s => s.after)
+                    .FirstOrDefault(s => s != null && s.length > 0);
+                card.Target = part == null ? Target.Paragraph(change.afterAnchor, change.afterText) :
+                    Target.Paragraph(change.afterAnchor, change.afterText, part.start, part.length);
+            }
             Cards.Add(card);
         }
 
@@ -203,6 +236,12 @@ namespace DocxDiff.WordReview
                 finding.resultAnchor ?? finding.baseAnchor ?? finding.suggestionAnchor, text);
             foreach (var part in finding.parts)
             {
+                if (finding.category == "format")
+                {
+                    Baseline.Record(finding.baseAnchor, part.property, part.@base);
+                    Proposal.Record(finding.suggestionAnchor, part.property, part.suggestion);
+                    Saved.Record(finding.resultAnchor, part.property, part.result);
+                }
                 text.AppendLine(part.property + " · " + Label(part.status))
                     .AppendLine("基准　" + Value(part.@base)).AppendLine("建议　" + Value(part.suggestion))
                     .AppendLine("结果　" + Value(part.result));
@@ -243,7 +282,7 @@ namespace DocxDiff.WordReview
                 foreach (var item in data.items) review.AddFinding(item);
                 int index = 0;
                 foreach (var item in data.pending)
-                    review.Cards.Add(new Card { Id = "pending-" + (++index), Pending = true,
+                    review.Cards.Add(new Card { Id = "pending-" + (++index), Pending = true, Revision = item,
                         Title = "未决修订 · " + Label(item.operation) + Label(item.category),
                         Location = item.finalAnchor ?? item.originalAnchor,
                         Details = "全部拒绝后\r\n" + Value(item.originalText) + "\r\n\r\n全部接受后\r\n" + Value(item.finalText) });

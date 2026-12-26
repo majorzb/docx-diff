@@ -12,13 +12,16 @@ $cli = Join-Path $dist 'docx-diff.exe'
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (!(Test-Path -LiteralPath $cli)) { throw 'Build the Windows CLI with ./build.sh first.' }
 [void][IO.Directory]::CreateDirectory($preview)
-$shared = @('Analysis.cs', 'Review.cs', 'Target.cs', 'SeenStore.cs', 'ReviewPane.cs', 'ReviewActions.cs') |
+$shared = @('Analysis.cs', 'Review.cs', 'Target.cs', 'SeenStore.cs', 'ReviewPane.cs', 'ReviewActions.cs', 'Reading.cs', 'InlineText.cs') |
     ForEach-Object { Join-Path $here $_ }
 
 function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [string[]]$references) {
     $arguments = @('/nologo', '/optimize+', '/langversion:5', '/codepage:65001', '/warn:4',
         "/target:$kind", "/out:$file", '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
-        '/reference:System.Web.Extensions.dll')
+        '/reference:System.Web.Extensions.dll', '/reference:System.Xaml.dll',
+        "/lib:$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\WPF",
+        '/reference:PresentationCore.dll', '/reference:PresentationFramework.dll', '/reference:WindowsBase.dll',
+        '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml")
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
     if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
     & $csc @arguments @shared (Join-Path $here $entry)

@@ -4,7 +4,7 @@
 
 [下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
-本地开发版另有 [Windows 审阅预览](docs/WORD.md)。独立窗口可以选择两稿比较、单稿修订或三稿复核，按风险筛选并保存已看进度。预览版尚未发布到 Releases。
+本地开发版另有 [Windows 审阅预览](docs/WORD.md)。解压后双击 `docx-diff-review.exe`，点“打开示例”即可体验三稿复核。独立窗口还可以比较两稿、核对单稿修订、按风险筛选并保存已看进度。预览版尚未发布到 Releases。
 
 ## 快速开始
 

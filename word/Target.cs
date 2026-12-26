@@ -25,9 +25,11 @@ namespace DocxDiff.WordReview
                 !String.IsNullOrWhiteSpace(text) && !Regex.IsMatch(text, @"[\x00-\x1f]");
         }
 
-        public static Target Paragraph(string anchor, string text)
+        public static Target Paragraph(string anchor, string text, int start = 0, int? size = null)
         {
-            return Body(anchor, text) ? new Target(text, 0, text.Length, true) : null;
+            if (!Body(anchor, text)) return null;
+            int length = size ?? text.Length;
+            return start >= 0 && length > 0 && start <= text.Length - length ? new Target(text, start, length, true) : null;
         }
 
         public static Target Excerpt(string anchor, ReportData.Evidence evidence)
