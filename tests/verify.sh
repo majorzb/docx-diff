@@ -214,22 +214,28 @@ pair math literal 1 'any(.changes[].risks[];.code=="formulaLoss")'
 pair span single 1 'any(.changes[].risks[];.code=="tableSpan")'
 pair old both 1 'any(.changes[].risks[];.code=="tableStructure")'
 pair rom ital 1 'any(.changes[].styleChanges[];.source=="生效字符格式" and .property=="斜体 [9,10)")'
-# Project old paragraph and run properties together. Refuse to infer "off"
-# from an empty old rPr when the restored style supplies bold.
+# Word 16.0 RejectAll for the Title fixture. A simultaneous paragraph
+# style change flips the tracked word only. With no style change the old
+# run inherits bold unless it explicitly disables it.
 cat > "$tmp/word/styles.xml" <<XML
 <w:styles xmlns:w="$w"><w:style w:type="paragraph" w:styleId="Title"><w:rPr><w:b/></w:rPr></w:style></w:styles>
 XML
 prefix='<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>'
 doc inherit "$prefix$(run 'Sample ')$(run 'X')</w:p>"
 doc off "$prefix$(run 'Sample ' '<w:b w:val="0"/>')$(run 'X')</w:p>"
-for name in empty explicit; do
+for name in empty explicit enabled; do
   prior=''
   if [[ $name == explicit ]]; then prior='<w:b w:val="0"/>'; fi
-  doc "$name" "<w:p><w:pPr><w:pPrChange w:id=\"1\" w:author=\"A\"><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr></w:pPrChange></w:pPr>
-<w:r><w:rPr><w:i/><w:rPrChange w:id=\"2\" w:author=\"A\"><w:rPr>$prior</w:rPr></w:rPrChange></w:rPr><w:t xml:space=\"preserve\">Sample </w:t></w:r>$(run X)</w:p>"
+  if [[ $name == enabled ]]; then prior='<w:b/>'; fi
+  word="<w:r><w:rPr><w:i/><w:rPrChange w:id=\"2\" w:author=\"A\"><w:rPr>$prior</w:rPr></w:rPrChange></w:rPr><w:t xml:space=\"preserve\">Sample </w:t></w:r>$(run X)</w:p>"
+  doc "$name" "<w:p><w:pPr><w:pPrChange w:id=\"1\" w:author=\"A\"><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr></w:pPrChange></w:pPr>$word"
+  doc "same-$name" "$prefix$word"
 done
-"$tool" "$tmp/inherit.docx" "$tmp/empty.docx" --after-view original --stat
-"$tool" "$tmp/off.docx" "$tmp/explicit.docx" --after-view original --stat
+"$tool" "$tmp/off.docx" "$tmp/empty.docx" --after-view original --stat
+"$tool" "$tmp/inherit.docx" "$tmp/explicit.docx" --after-view original --stat
+"$tool" "$tmp/off.docx" "$tmp/enabled.docx" --after-view original --stat
+"$tool" "$tmp/inherit.docx" "$tmp/same-empty.docx" --after-view original --stat
+"$tool" "$tmp/off.docx" "$tmp/same-explicit.docx" --after-view original --stat
 rc=0
 "$tool" "$tmp/inherit.docx" "$tmp/off.docx" --json > "$tmp/off.json" || rc=$?
 test "$rc" = 1
