@@ -39,7 +39,7 @@ internal sealed partial class DocxDocumentExtractor
             return look;
         }
 
-        private CharacterLook Styled(CharacterLook look,string id,string kind)
+        private CharacterLook Styled(CharacterLook look,string id,string kind,bool requireStable=false)
         {
             if(id=="") return look;
             var chain=new Stack<OpenXmlElement>();
@@ -47,6 +47,8 @@ internal sealed partial class DocxDocumentExtractor
             {
                 if(chain.Count>=MaxStyleInheritanceDepth || !styles.TryGetValue(id,out var style) ||
                     Attr(style,"type")!=kind) return CharacterLook.Unknown;
+                if(requireStable && style.GetFirstChild<W.StyleRunProperties>()?.Elements()
+                    .Any(e=>e.LocalName=="rPrChange")==true) return CharacterLook.Unknown;
                 chain.Push(style);
                 id=Attr(style.GetFirstChild<W.BasedOn>(),"val");
             }
@@ -55,12 +57,16 @@ internal sealed partial class DocxDocumentExtractor
             return look;
         }
 
+        private CharacterLook ParagraphLook(string id,bool requireStable=false)
+        {
+            var defaults=Apply(CharacterLook.Default,runDefaults,"文档默认样式",false);
+            return Styled(defaults,id==""?defaultParagraph:id,"paragraph",requireStable);
+        }
+
         public AppearanceRange[] Appearance(W.Paragraph p,string text,ISet<string> warnings)
         {
             if(text.Length==0) return [];
-            string id=Attr(p.ParagraphProperties?.ParagraphStyleId,"val");
-            var defaults=Apply(CharacterLook.Default,runDefaults,"文档默认样式",false);
-            var paragraph=Styled(defaults,id==""?defaultParagraph:id,"paragraph");
+            var paragraph=ParagraphLook(Attr(p.ParagraphProperties?.ParagraphStyleId,"val"));
             var ranges=new List<AppearanceRange>();
             int position=0;
             foreach(var e in EnumerateDescendantsBounded(p))

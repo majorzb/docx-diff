@@ -1,11 +1,35 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using DocRefract.Core.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace DocRefract.Core.Extraction;
 
 internal sealed partial class DocxDocumentExtractor
 {
+    private sealed partial class ObjectIndex
+    {
+        // Word 16.0 rejects tracked direct emphasis relative to the paragraph
+        // style in effect before rejection. When the inherited toggle flips,
+        // a run matching the old style retains the new style's value. A run
+        // overriding the old value falls back to that old style instead.
+        public void RestoreRunToggles(W.RunProperties props,string oldId,string newId)
+        {
+            var old=ParagraphLook(oldId,true);
+            var current=ParagraphLook(newId,true);
+            var saved=Apply(old,props,"直接格式",false);
+            Restore<W.Bold>(old.Bold,current.Bold,saved.Bold);
+            Restore<W.Italic>(old.Italic,current.Italic,saved.Italic);
+
+            void Restore<T>(CharacterValue a,CharacterValue b,CharacterValue value) where T:W.OnOffType,new()
+            {
+                if(a.Value==b.Value || a.Value=="未知" || b.Value=="未知") return;
+                props.RemoveAllChildren<T>();
+                if(value.Value==a.Value) props.AddChild(new T { Val=b.Value=="开启" });
+            }
+        }
+    }
+
     // Word Compare expands inherited values into the old style snapshot.
     // On rejection Word stores just the overrides. Only simplify known scalar
     // properties, never toggle properties (e.g. bold) or unresolved values.

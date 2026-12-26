@@ -15,6 +15,7 @@ internal sealed partial class DocxDocumentExtractor
         bool original = view == RevisionView.Original;
         var ranges = new RevisionRanges();
         var restored = new HashSet<OpenXmlElement>();
+        ObjectIndex? paragraphStyles = null;
         Project(main.Document);
         if (main.Document?.Body is {} body) ranges.Complete(main, body);
         Project(main.StyleDefinitionsPart?.Styles);
@@ -147,7 +148,20 @@ internal sealed partial class DocxDocumentExtractor
                                 endProps.Elements<W.Inserted>().Any() && parent.GetFirstChild<W.Color>() is {} color &&
                                 Attr(color,"val") == Attr(endProps.GetFirstChild<W.Color>(),"val") &&
                                 mark.FirstChild is { HasChildren:false };
+                            // Runs are visited before this paragraph's pPrChange.
+                            // Keep both style IDs available until its rPr is restored.
+                            bool trackedRun = parent is W.RunProperties { RunStyle: null } &&
+                                mark.FirstChild is { LocalName: "rPr" };
                             RestoreProperties(parent, mark, warnings);
+                            if (trackedRun && parent is W.RunProperties { RunStyle: null } run &&
+                                run.Parent?.Parent is W.Paragraph { Parent: W.Body, ParagraphProperties: {} current } &&
+                                current.GetFirstChild<W.ParagraphPropertiesChange>()?.FirstChild is { LocalName: "pPr" } prior)
+                            {
+                                string oldId = Attr(prior.GetFirstChild<W.ParagraphStyleId>(), "val");
+                                string newId = Attr(current.ParagraphStyleId, "val");
+                                if (oldId != newId)
+                                    (paragraphStyles ??= new ObjectIndex(main)).RestoreRunToggles(run, oldId, newId);
+                            }
                             if (resetColor) parent.AppendChild(new W.Color { Val = "auto" });
                             if (parent.Parent is W.Style) restored.Add(parent);
                         }

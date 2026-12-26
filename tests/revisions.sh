@@ -101,6 +101,57 @@ rc=0
 test "$rc" = 2
 sha256sum -c "$tmp/hash"
 
+# Word 16.0 RejectAll, with both a paragraph style revision and one
+# independently tracked run. Neighbouring runs have no format revision.
+cat > "$tmp/word/styles.xml" <<XML
+<w:styles xmlns:w="$w">
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+<w:style w:type="paragraph" w:styleId="Heavy"><w:basedOn w:val="Normal"/><w:rPr><w:b/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Heavy"/></w:style>
+<w:style w:type="paragraph" w:styleId="Italic"><w:basedOn w:val="Normal"/><w:rPr><w:i/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Same"><w:basedOn w:val="Heavy"/><w:rPr><w:b/></w:rPr></w:style>
+</w:styles>
+XML
+for name in prior revised current wrong; do
+  {
+    echo "<w:document xmlns:w=\"$w\"><w:body>"
+    toggle_case() {
+      local old=$1 new=$2 before=$3 after=$4 style prop
+      if [[ $old != - ]]; then old="<w:pStyle w:val=\"$old\"/>"; else old=''; fi
+      if [[ $new != - ]]; then new="<w:pStyle w:val=\"$new\"/>"; else new=''; fi
+      case $name in
+        prior) style=$old; prop=$after ;;
+        wrong) style=$old; prop=$before ;;
+        current) style=$new; prop='<w:color w:val="225578"/>' ;;
+        revised)
+          style="$new<w:pPrChange $rev><w:pPr>$old</w:pPr></w:pPrChange>"
+          prop="<w:color w:val=\"225578\"/><w:rPrChange $rev><w:rPr>$before</w:rPr></w:rPrChange>" ;;
+      esac
+      echo "<w:p><w:pPr>$style</w:pPr><w:r><w:rPr>$prop</w:rPr><w:t>Word</w:t></w:r><w:r><w:t> control</w:t></w:r></w:p>"
+    }
+    toggle_case Child - '' '<w:b w:val="0"/>'
+    toggle_case - Heavy '' '<w:b/>'
+    toggle_case Heavy Italic '' '<w:b w:val="0"/><w:i/>'
+    toggle_case Italic - '' '<w:i w:val="0"/>'
+    toggle_case Heavy - '<w:b w:val="0"/>' ''
+    toggle_case - Heavy '<w:b/>' ''
+    toggle_case Child Heavy '<w:b w:val="0"/>' '<w:b w:val="0"/>'
+    toggle_case Same - '' ''
+    toggle_case Unknown Heavy '' ''
+    echo '</w:body></w:document>'
+  } > "$tmp/word/document.xml"
+  cp examples/before.docx "$tmp/$name.docx"
+  (cd "$tmp"; zip -q "$name.docx" word/document.xml word/styles.xml)
+done
+"$tool" "$tmp/prior.docx" "$tmp/revised.docx" --after-view original --stat
+"$tool" "$tmp/current.docx" "$tmp/revised.docx" --after-view final --stat
+rc=0
+"$tool" "$tmp/wrong.docx" "$tmp/revised.docx" --after-view original --json > "$tmp/toggles" || rc=$?
+test "$rc" = 1
+jq -e '.summary.total==6 and .summary.format==6 and
+    any(.changes[].styleChanges[]; .source=="生效字符格式" and .property=="加粗 [0,4)") and
+    any(.changes[].styleChanges[]; .source=="生效字符格式" and .property=="斜体 [0,4)")' "$tmp/toggles"
+
 # The old style snapshot expands defaults and base properties. The actual
 # override (italic) and a bookmark spanning removed text must still survive.
 for name in expected compare changed; do
