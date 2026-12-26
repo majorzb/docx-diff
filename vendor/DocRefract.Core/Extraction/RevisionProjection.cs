@@ -9,8 +9,9 @@ internal sealed partial class DocxDocumentExtractor
 {
     // Only the in-memory DOM of a read-only package changes. Project before
     // extracting styles, bookmarks, citations or calculating any node offsets.
-    private static void ProjectRevisions(MainDocumentPart main, RevisionView view, ISet<string> warnings)
+    private static int ProjectRevisions(MainDocumentPart main, RevisionView view, ISet<string> warnings)
     {
+        int count = 0;
         bool original = view == RevisionView.Original;
         var ranges = new RevisionRanges();
         var restored = new HashSet<OpenXmlElement>();
@@ -24,6 +25,8 @@ internal sealed partial class DocxDocumentExtractor
         foreach (var part in main.HeaderParts) Project(part.Header);
         foreach (var part in main.FooterParts) Project(part.Footer);
         if (original && restored.Count != 0) SimplifyRestoredFormatting(main, restored);
+
+        return count;
 
         void Project(OpenXmlElement? root)
         {
@@ -73,6 +76,8 @@ internal sealed partial class DocxDocumentExtractor
                 var mark = marks[i];
                 if (mark.Parent is not { } parent) continue;
                 string kind = mark.LocalName;
+                if (kind is not ("delText" or "delInstrText" or "moveFromRangeStart" or "moveFromRangeEnd"
+                    or "moveToRangeStart" or "moveToRangeEnd")) count++;
                 bool drop = original == (kind is "ins" or "moveTo" or "cellIns");
                 switch (kind)
                 {

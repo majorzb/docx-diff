@@ -6,7 +6,25 @@ namespace DocRefract.Core;
 
 public sealed class ComparisonService : IComparisonService
 {
-    public DocumentSnapshot Inspect(string path, RevisionView view = RevisionView.Markup) => DocumentExtractorFactory.ForPath(path).Extractor.Extract(path, view);
+    public DocumentSnapshot Inspect(string path, RevisionView view = RevisionView.Markup)
+    {
+        var snapshot=DocumentExtractorFactory.ForPath(path).Extractor.Extract(path, view);
+        if (view!=RevisionView.Markup) NormalizeLinks(snapshot);
+        return snapshot;
+    }
+
+    // A three-draft review must compare the same snapshots on all three edges.
+    public DiffReport CompareSnapshots(DocumentSnapshot before, DocumentSnapshot after, string beforeName, string afterName)
+    {
+        DocumentExtractorFactory.EnsureSameKind(before.Kind,after.Kind);
+        var report=new DiffEngine().Compare(before,after,beforeName,afterName);
+        return report with
+        {
+            Before=report.Before with { View=before.View },
+            After=report.After with { View=after.View }
+        };
+    }
+
     public ComparisonResult Compare(
         string beforePath,
         string afterPath,
@@ -28,17 +46,7 @@ public sealed class ComparisonService : IComparisonService
             NormalizeLinks(before);
             NormalizeLinks(after);
         }
-        var report = new DiffEngine().Compare(
-            before,
-            after,
-            Path.GetFileName(beforePath),
-            Path.GetFileName(afterPath));
-
-        report = report with
-        {
-            Before = report.Before with { View = effectiveOptions.BeforeView },
-            After = report.After with { View = effectiveOptions.AfterView },
-        };
+        var report=CompareSnapshots(before,after,Path.GetFileName(beforePath),Path.GetFileName(afterPath));
         var policyFailed = report.Changes.Any(
             change => effectiveOptions.FailOn.Contains(change.Category));
 

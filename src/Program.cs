@@ -8,6 +8,9 @@ using DocRefract.Core;
 Console.OutputEncoding = new UTF8Encoding(false);
 const string usage = """
     docx-diff 原稿.docx 改稿.docx [--out 目录] [--json | --unified | --markdown]
+    docx-diff verify 基准稿.docx 建议稿.docx 结果稿.docx [--out 目录] [--json] [--stat]
+    三稿默认 final，--base-view / --suggestion-view / --result-view 可选 original 或 final
+    三稿复核返回 0 表示无待复核项，1 表示有待复核项，2 表示出错
     docx-diff revisions 修订稿.docx [--out 目录] [--json]
     --view markup|original|final  两稿修订视图（默认 markup），可用 --before-view / --after-view 分别指定
     docx-diff 正文.docx --references [--si 补充材料.docx] [--json]
@@ -31,6 +34,42 @@ if (args is ["--help"] or ["-h"] or [])
 
 try
 {
+    var serializer=new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
+    };
+    if (args[0]=="verify")
+    {
+        var verify=new VerifyOptions(args);
+        var result=verify.Run(version);
+        var stats=result.Summary;
+        string? jsonResult=null;
+        string Json()=>jsonResult??=JsonSerializer.Serialize(result,serializer)+"\n";
+        if (verify.Output!=null || !verify.Json && !verify.Stat)
+        {
+            var folder=Directory.CreateDirectory(verify.Output??"verification").FullName;
+            var html=Review.Verification(result);
+            WriteFile(Path.Combine(folder,"verify.json"),Json());
+            WriteFile(Path.Combine(folder,"index.html"),html);
+            if (!verify.Json && !verify.Stat) Console.WriteLine(Path.Combine(folder,"index.html"));
+        }
+        if (verify.Json)
+        {
+            if(verify.Stat) Console.WriteLine(JsonSerializer.Serialize(new {result.SchemaVersion,result.ToolVersion,
+                result.Base,result.Suggestion,result.Result,result.Summary,result.NeedsReview,result.Warnings},serializer));
+            else Console.Write(Json());
+        }
+        else
+        {
+            Console.WriteLine($"共 {stats.Total} 项 · 已采纳 {stats.Accepted} · 未采纳 {stats.Rejected} · 部分采纳 {stats.Partial} · 另有改写 {stats.Rewritten} · 无法确定 {stats.Uncertain} · 额外修改 {stats.Extra} · 风险提示 {stats.WithRisks}");
+            foreach(var warning in result.Warnings) Console.Error.WriteLine(warning);
+        }
+        return result.NeedsReview ? 1 : 0;
+    }
     if (args.Length < 2) throw new ArgumentException(usage);
     bool revisions = args[0] == "revisions";
     if (revisions) args[0] = args[1];
@@ -40,14 +79,6 @@ try
     report=report with { Engine=report.Engine with { ToolVersion=version } };
     string? output=options.Output;
     bool stdout=options.Stdout;
-    var serializer=new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-        WriteIndented = true,
-        NewLine = "\n",
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
-    };
     string? json=null;
     string FullJson()=>json??=JsonSerializer.Serialize(report,serializer);
     if (!stdout || output != null)

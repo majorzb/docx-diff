@@ -26,6 +26,8 @@ public sealed record DiffReport
     public IReadOnlyList<ReferenceIssue> ReferenceIssues { get; init; } = [];
     public IReadOnlyList<TableView> Tables { get; init; } = [];
     [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<string,string> MatchedNodes { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
     public Dictionary<string,string> MatchedTables { get; init; } = new();
     [System.Text.Json.Serialization.JsonIgnore]
     public Dictionary<string,TableGridMatch> Grids { get; init; } = new();

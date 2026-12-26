@@ -91,8 +91,9 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 warnings.Add("External relationships were detected and were not fetched.");
             }
 
+            int marks = 0;
             if (view != RevisionView.Markup)
-                ProjectRevisions(main, view, warnings);
+                marks = ProjectRevisions(main, view, warnings);
             else if (EnumerateDescendantsBounded(body)
                 .Any(element => element is W.InsertedRun or W.DeletedRun))
             {
@@ -121,6 +122,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             return new DocumentSnapshot
             {
                 Kind = DocumentKind.Docx,
+                RevisionMarkCount = marks, View = view,
                 SourceHash = ExtractionUtilities.ComputeSha256(path),
                 Extractor = "openxml-3.5.1",
                 Nodes = nodes.Items,

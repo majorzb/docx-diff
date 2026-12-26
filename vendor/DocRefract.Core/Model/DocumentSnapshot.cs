@@ -6,6 +6,9 @@ public sealed record DocumentSnapshot
 
     public string SchemaVersion { get; init; } = CurrentSchemaVersion;
 
+    public int RevisionMarkCount { get; init; }
+    public RevisionView View { get; init; }
+
     public required DocumentKind Kind { get; init; }
 
     public required string SourceHash { get; init; }

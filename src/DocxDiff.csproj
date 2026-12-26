@@ -16,5 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="../vendor/DocRefract.Core/DocRefract.Core.csproj" />
     <EmbeddedResource Include="Report/Report.html" LogicalName="DocxDiff.Report.html" />
+    <EmbeddedResource Include="Report/Verify.html" LogicalName="DocxDiff.Verify.html" />
   </ItemGroup>
 </Project>

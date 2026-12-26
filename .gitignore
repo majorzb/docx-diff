@@ -5,6 +5,7 @@ dist/
 __pycache__/
 docrefract
 report/
+/verification/
 testdata/paper-history/
 /tests/history/local/
 /prototypes/

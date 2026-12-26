@@ -56,6 +56,9 @@ internal sealed partial class DiffEngine
             Changes = changes,
             StyleOrigins = origins.Count==0 ? null : origins,
             Grids = grids,
+            MatchedNodes = alignment.Where((pair,i)=> !groups.ContainsKey(i) && pair.Before!=null &&
+                    pair.After!=null && pair.Before.Kind==pair.After.Kind && pair.Before.Info?.Table==pair.After.Info?.Table)
+                .ToDictionary(p=>p.Before!.Anchor,p=>p.After!.Anchor),
             MatchedTables = alignment.Where(x=>x.Before?.Info?.Table=="table" && x.After?.Info?.Table=="table")
                 .ToDictionary(x=>x.Before!.Anchor,x=>x.After!.Anchor),
             Summary = DiffSummary.From(changes),

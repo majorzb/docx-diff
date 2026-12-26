@@ -15,11 +15,20 @@ internal sealed partial class DiffEngine
         var edits = changes.Where(c=>c.Operation==(added?ChangeOperation.Insert:ChangeOperation.Delete)).ToList();
         rows.ExceptWith(edits.Where(c=>Info(c)?.Table=="row").Select(Anchor));
         var counts=rows.CountBy(Parent).ToDictionary();
+        var columns=new HashSet<string>();
         var cells=edits.Where(c=>Info(c)?.Table=="cell" && rows.Contains(Parent(Anchor(c))));
         foreach(var g in cells.GroupBy(c=>(Table:Parent(Parent(Anchor(c))),Column:Anchor(c).Split('/')[^1])))
         {
             if(g.Count()!=counts[g.Key.Table]) continue;
-            foreach(var cell in g) Info(cell)!.Table="column";
+            foreach(var cell in g) columns.Add(Anchor(cell));
+        }
+        // A snapshot is reused in another comparison. Label only this report.
+        for (int i=0;i<changes.Count;i++)
+        {
+            var item=changes[i];
+            if (item.Operation!=(added?ChangeOperation.Insert:ChangeOperation.Delete) || !columns.Contains(Anchor(item))) continue;
+            var column=Info(item)! with {Table="column"};
+            changes[i]=added ? item with {AfterInfo=column} : item with {BeforeInfo=column};
         }
     }
 

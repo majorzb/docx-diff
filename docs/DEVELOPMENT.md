@@ -19,7 +19,7 @@
 
 ## 回归测试
 
-`./test.sh` 运行以下九组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
+`./test.sh` 运行以下十组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
 
 | 测试组 | 覆盖范围 |
 | --- | --- |
@@ -32,6 +32,7 @@
 | `numbering` | 多级列表、样式继承、重启和 SEQ 题注 |
 | `research` | 数值、书签、整表对照和正文与 SI 的引用核查 |
 | `revisions` | 原始与最终视图、段落标记、样式修订、公式和行列取舍 |
+| `verify` | 三稿采纳判定、混合取舍、补改、重复内容、未决修订及表格组合 |
 
 `./test.sh history` 另需 Node.js 和本地私有样稿 `tests/history/local/paper-history`，生成 `tests/history/local/report/index.html`。公开仓库和发行包不包含私有样稿。
 
@@ -45,6 +46,8 @@ dotnet run --project tests/revision-views -c Release -- /path/to/pairs > verify.
 
 逐段核对正文和表格内的归一化文字、位置及公式线性表示，另核对书签名、位置、范围摘要、未闭合书签警告和完整报告。退出码 1 表示这些项目不符或存在布局以外的差异，2 表示缺少参数或没有配对样本。布局差异单独列在 TSV 中，须核查表格网格、列宽和跨列关系。该测试不启动 Word，私有样稿和结果应保存在仓库外。
 
+用 `tests/revision-views/verify-results.sh /path/to/pairs` 对同一批文件做三稿端点检查。基准和建议分别取比较稿的拒绝与接受视图，结果使用 Word 实际保存的文件。两稿对照零差异时，检查每个复核项是否与对应端点一致。端点本身有差异的用例保留统计，另行检查。混合采纳由公开合成样稿验证。
+
 ## 代码目录
 
 - [docs](.) 保存产品设计、使用指南、报告说明和开发文档。
@@ -52,6 +55,7 @@ dotnet run --project tests/revision-views -c Release -- /path/to/pairs > verify.
 - [tests](../tests) 保存公开测试、历史回归脚本和修订视图验证器。历史回归的私有输入与输出集中在 `tests/history/local/`，由 Git 忽略。
 - [src/Cli](../src/Cli) 处理命令行参数和文本输出。
 - [src/Analysis](../src/Analysis) 处理数值、表格和引用核查。
+- [src/Verification](../src/Verification) 处理三稿对应、逐词与格式复核及未决修订。
 - [src/Report](../src/Report) 包含离线 HTML 模板和报告生成代码。
 - [vendor/DocRefract.Core](../vendor/DocRefract.Core) 是基于 [DocRefract v0.2.4](https://github.com/jinyounghub/docrefract/tree/v0.2.4) 修改的 DOCX 比较核心。许可见 [licenses](../licenses)。
 

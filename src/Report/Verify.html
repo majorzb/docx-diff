@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>三稿复核 · docx-diff</title>
+<style>
+:root{--paper:#f4f6f6;--panel:#fff;--ink:#1e303a;--muted:#586976;--rule:#d8e0e3;--teal:#10695d;--tint:#e3f4ee;--hint:#fff2d6;--brown:#885014;--mark:#fce3a1;--focus:#1e837e}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1320px;background:var(--paper);color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;padding:30px clamp(12px,3vw,50px) 80px;overflow-wrap:anywhere}
+h1{font-size:28px;line-height:1.3;margin:0 0 20px}h1 small{display:inline;font-weight:400;font-size:14px;letter-spacing:.04em;margin-left:14px}
+.drafts,.values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.drafts>div,.values>div{padding:12px 16px;background:var(--panel);white-space:pre-wrap;min-width:0}
+.values>div:last-child,.drafts>div:last-child{background:var(--tint)}
+small,p,.context,output,em{color:var(--muted)}
+small{font-size:12px;display:block;margin-bottom:4px}p{font-size:14px;margin:12px 0}
+nav{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--rule);padding:12px 0;z-index:2}
+.filters,.controls,header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls{margin-top:10px;font-size:14px}
+input,button,select{font:inherit;color:inherit;accent-color:var(--teal)}
+button,select,input[type=search]{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:5px 11px}
+input[type=search]{width:min(275px,100%);min-width:130px}
+button,select,summary,label{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+button:disabled{opacity:.5;cursor:default}output{margin-left:auto}
+.notice,.warning,.why{background:var(--hint);color:var(--brown);padding:9px 15px;border-radius:6px;margin:8px 0;font-size:14px}
+.notice div{padding-top:6px}
+article{border-radius:10px;border:1px solid var(--rule);background:var(--panel);margin:15px 0;padding:18px}
+article.current{outline:2px solid var(--focus);outline-offset:1px}
+header{font-size:15px}header small{margin:0 0 0 auto}
+span{display:inline-block;color:var(--brown);background:var(--hint);padding:2px 8px;border-radius:4px;font-size:13px;font-weight:600}
+.Accepted{color:#0a6552;background:#cef0e3}.Rejected{color:#455670;background:#e6edf6}.Extra{color:#61448b;background:#f0e7ff}.Uncertain{color:#913c31;background:#ffe2d9}
+section+section{border-top:1px solid var(--rule);margin-top:16px}
+.property{margin:11px 0 7px;font-size:14px}.context{margin-top:6px;font-size:14px}
+mark{background:var(--mark);color:#382e12;padding:1px 0}em{font-weight:400;font-style:normal}
+@media(max-width:720px){.values,.drafts{grid-template-columns:1fr}.drafts>div,.values>div{padding:8px 12px}article{padding:12px}.filters{flex-wrap:nowrap;overflow:auto;white-space:nowrap;padding-bottom:3px}.controls{gap:5px}input[type=search]{flex:1}nav{font-size:13px}output{margin-left:0}button{padding:5px 8px}}
+@media(prefers-color-scheme:dark){:root{--paper:#162026;--panel:#202e36;--ink:#edf4f7;--muted:#bbcbd4;--rule:#3d505b;--tint:#193c39;--hint:#42321f;--brown:#ffd698;--focus:#6ac8bf}}
+@media print{nav{display:none}article{break-inside:avoid}article.current{outline:0}body{padding:0}section{break-inside:avoid}}
+</style>
+<h1>三稿复核<small>docx-diff</small></h1>
+@@BODY@@
+<script>
+const $=s=>document.querySelector(s), buttons=[...document.querySelectorAll('[data-status]')];
+const rows=[...document.querySelectorAll('article')], contents=rows.map(a=>a.textContent.toLowerCase());
+let state='all', list=[], current=null;
+function select(i,scroll){
+  if(current)current.classList.remove('current');
+  current=list[i];
+  if(current)current.classList.add('current');
+  $('output').textContent=current?(i+1)+' / '+list.length:'没有匹配项';
+  $('#prev').disabled=!current||i===0;$('#next').disabled=!current||i===list.length-1;
+  if(scroll&&current)window.scrollBy(0,current.getBoundingClientRect().top-$('nav').offsetHeight-14);
+}
+function filter(scroll=true){
+  const q=$('#query').value.trim().toLowerCase(), cat=$('#category').value;
+  list=rows.filter((row,i)=>{
+    row.hidden=(state!=='all'&&state!==row.dataset.state)||(cat&&cat!==row.dataset.cat)||
+      ($('#risk').checked&&row.dataset.risk==='0')||!contents[i].includes(q);
+    return !row.hidden;
+  });
+  select(0,scroll);
+}
+for(const btn of buttons)btn.onclick=()=>{
+  state=btn.dataset.status;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+  filter();
+};
+$('#category').onchange=$('#query').oninput=$('#risk').onchange=()=>filter();
+$('#prev').onclick=()=>select(list.indexOf(current)-1,true);
+$('#next').onclick=()=>select(list.indexOf(current)+1,true);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,select,textarea'))return;
+  if(e.key==='j')$('#next').click();
+  if(e.key==='k')$('#prev').click();
+  if(e.key==='/'){e.preventDefault();$('#query').focus()}
+});
+filter(false);
+</script>
+</html>
