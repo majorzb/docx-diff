@@ -1,6 +1,6 @@
 # Windows 审阅预览
 
-本地开发版包含独立审阅窗口及供开发者接入 Word 的 VSTO 侧栏组件。独立窗口可直接试用。侧栏组件尚未提供安装程序或功能区按钮。
+本地开发版包含独立窗口和 Word 原生 COM 插件。插件包中的 `ADDIN.md` 说明如何安装、打开和卸载。开发者仍可在已有 VSTO 工程中引用侧栏组件。
 
 ## 试用
 
@@ -42,7 +42,9 @@
 
 ## 接入 Word 的边界
 
-开发组件使用 [VSTO 自定义任务窗格](https://learn.microsoft.com/en-us/visualstudio/vsto/custom-task-panes?view=vs-2022)，每个 Word 窗口单独绑定。宿主在功能区回调中传入自己的窗格集合、当前窗口和由安装位置确定的分析程序绝对路径。
+正式宿主使用 [Office 自定义任务窗格](https://learn.microsoft.com/en-us/office/vba/api/office.ictpfactory.createctp)，将 Word 窗口传给窗格工厂。“文稿审阅”功能区中的“打开审阅”按钮会创建或复用当前窗口的窗格。窗口实际关闭后释放对应控件，取消关闭会保留窗格。
+
+另有[供 VSTO 工程引用的组件](https://learn.microsoft.com/en-us/visualstudio/vsto/custom-task-panes?view=vs-2022)。自建的 VSTO 宿主可在功能区回调中传入窗格集合、当前窗口和由安装位置确定的分析程序绝对路径。
 
 ```csharp
 DocxDiff.WordReview.WordHost.Open(this.CustomTaskPanes, this.Application.ActiveWindow, cliPath);
@@ -52,4 +54,4 @@ DocxDiff.WordReview.WordHost.Open(this.CustomTaskPanes, this.Application.ActiveW
 
 定位仅适用于不含未决修订的当前稿。先确认原文在正文中唯一，再用 [Document.Range](https://learn.microsoft.com/en-us/office/vba/api/word.document.range) 回读上下文和目标文字。两者一致时才[选中](https://learn.microsoft.com/en-us/office/vba/api/word.range.select)目标。多子项只尝试第一个具有可用文字范围的子项。内容重复、范围不符、无法确定、删除后没有对应文字、表格、页眉和脚注等场景请手工定位。侧栏不执行接受、拒绝、编辑或保存。
 
-已在 Windows 上编译组件，使用合成稿、配套 Windows CLI 和模拟窗口运行离线测试。另用独立的 Word 16.0 实例核对过真实选区、重复段落、同一文档双窗口、另存、未保存编辑、原生修订和接受后的逐词定位。测试在进程外创建侧栏控件，分别触发两稿和三稿的“定位原文”按钮，回读 Word 中的选区。尚未在 Word 中注册、加载或卸载 VSTO 插件。构建入口见仓库的 `docs/DEVELOPMENT.md`。
+已在独立 Word 16.0 实例中临时注册原生 COM 插件，验证启动加载、功能区回调、窗格显示和隐藏、多窗口与多文档清理、断开连接和撤销注册。另用合成稿核对真实选区、另存、未保存编辑、原生修订和接受后的逐词定位。构建入口见仓库的 `docs/DEVELOPMENT.md`。

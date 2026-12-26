@@ -4,7 +4,7 @@
 
 [下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
-本地开发版另有 [Windows 审阅预览](docs/WORD.md)。解压后双击 `docx-diff-review.exe`，点“打开示例”即可体验[三稿复核界面](docs/ROADMAP.md#windows-阅读界面)。独立窗口还可以比较两稿、核对单稿修订、按风险筛选并保存已看进度。预览版尚未发布到 Releases。
+本地开发版提供 [Word 插件](docs/ADDIN.md)和 [Windows 独立窗口](docs/WORD.md)。在 64 位桌面 Word 中，可从“文稿审阅”打开侧栏，比较两稿、核对单稿修订、复核三稿并定位正文。无需安装插件也可以双击 `docx-diff-review.exe`，点“打开示例”体验[三稿复核界面](docs/ROADMAP.md#windows-阅读界面)。两个开发包尚未发布到 Releases。
 
 ## 快速开始
 

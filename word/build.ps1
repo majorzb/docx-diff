@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([switch]$WithVsto, [switch]$Test, [switch]$Package, [switch]$WithExample, [switch]$WordTest)
+param([switch]$WithVsto, [switch]$Test, [switch]$Package, [switch]$WithExample, [switch]$WordTest,
+      [switch]$Addin, [switch]$AddinTest)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -24,6 +25,8 @@ function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [str
         '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml")
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
     if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
+    if ($entry -in 'WordCheck.cs','WordHost.cs','addin\Connect.cs') { $arguments += Join-Path $here 'WordWindow.cs' }
+    if ($entry -eq 'addin\Connect.cs') { $arguments += Join-Path $here 'addin\Identity.cs' }
     & $csc @arguments @shared (Join-Path $here $entry)
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $file" }
     Write-Host "Built $file"
@@ -44,9 +47,12 @@ if ($WithExample) {
     }
 }
 
-if ($WithVsto -or $WordTest) {
-    $refs = foreach ($assembly in @('office', 'Microsoft.Office.Interop.Word', 'Microsoft.Office.Tools',
-                                     'Microsoft.Office.Tools.Common', 'Microsoft.VisualStudio.Tools.Applications.Runtime')) {
+if ($WithVsto -or $WordTest -or $Addin -or $AddinTest) {
+    $assemblies = @('office', 'Microsoft.Office.Interop.Word')
+    if ($WithVsto -or $WordTest) {
+        $assemblies += @('Microsoft.Office.Tools', 'Microsoft.Office.Tools.Common', 'Microsoft.VisualStudio.Tools.Applications.Runtime')
+    }
+    $refs = foreach ($assembly in $assemblies) {
         $gac = if ($assembly -in 'office', 'Microsoft.Office.Interop.Word') {
             "$env:SystemRoot\assembly\GAC_MSIL"
         } else { "$env:SystemRoot\Microsoft.NET\assembly\GAC_MSIL" }
@@ -54,12 +60,45 @@ if ($WithVsto -or $WordTest) {
         if (!$ref) { throw "Missing Office reference $assembly" }
         $ref.FullName
     }
+}
+
+if ($WithVsto -or $WordTest) {
     Build-ReviewAssembly library (Join-Path $bin 'DocxDiff.WordReview.dll') 'WordHost.cs' $refs
     if ($WordTest) {
         $live = Join-Path $bin 'WordCheck.exe'
         Build-ReviewAssembly exe $live 'WordCheck.cs' $refs
         & $live (Join-Path $preview 'docx-diff.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Word integration checks failed.' }
+    }
+}
+
+if ($Addin -or $AddinTest) {
+    $plugin = Join-Path $bin 'addin'
+    [void][IO.Directory]::CreateDirectory($plugin)
+    $ext = Get-Item -Path "$env:SystemRoot\assembly\GAC\Extensibility\*\extensibility.dll" | Sort-Object FullName -Descending | Select-Object -First 1
+    if (!$ext) { throw 'Missing Extensibility.dll.' }
+    $pia = @($refs[0], $refs[1], $ext.FullName)
+    Build-ReviewAssembly library (Join-Path $plugin 'DocxDiff.Addin.dll') 'addin\Connect.cs' $pia
+    $registration = @('/nologo','/langversion:5','/optimize+','/platform:x64','/codepage:65001',
+        "$here\addin\Identity.cs","$here\addin\Registration.cs")
+    & $csc /target:winexe "/out:$plugin\docx-diff-setup.exe" /reference:System.Windows.Forms.dll @registration "$here\addin\Setup.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot build setup.' }
+    foreach ($file in @('docx-diff.exe', 'licenses', 'AGENT.md')) {
+        Copy-Item -LiteralPath (Join-Path $dist $file) -Destination $plugin -Recurse -Force
+    }
+    if ($AddinTest) {
+        & $csc /target:exe "/out:$plugin\Integration.exe" "/reference:$($pia[0])" "/reference:$($pia[1])" /reference:Microsoft.CSharp.dll @registration "$here\addin\Integration.cs"
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot build add-in test.' }
+        & "$plugin\Integration.exe"
+        if ($LASTEXITCODE -ne 0) { throw 'Add-in integration checks failed.' }
+    }
+    if ($Package) {
+        $addinZip = Join-Path $root 'dist\docx-diff-addin-win-x64.zip'
+        Copy-Item -LiteralPath "$root\docs\ADDIN.md", "$root\docs\WORD.md" -Destination $plugin -Force
+        $payload = @('DocxDiff.Addin.dll', 'docx-diff-setup.exe', 'docx-diff.exe', 'ADDIN.md', 'WORD.md', 'AGENT.md', 'licenses') |
+            ForEach-Object { Join-Path $plugin $_ }
+        Compress-Archive -LiteralPath $payload -DestinationPath $addinZip -Force
+        Write-Host "Created $addinZip"
     }
 }
 

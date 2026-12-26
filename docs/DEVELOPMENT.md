@@ -25,15 +25,18 @@
 
 ```powershell
 .\word\build.ps1 -Test -WithExample -Package
+.\word\build.ps1 -Addin -Package
 .\word\build.ps1 -WithVsto -Test
 ```
 
 - 不带参数时构建独立窗口 `word/bin/preview/docx-diff-review.exe`。`-Package` 生成 `dist/docx-diff-review-win-x64.zip`。`-WithExample` 加入上一节的 5 个示例文件，打包前请重新运行示例脚本，避免包含改过的稿件。
 - `-Test` 使用合成稿和实际 Windows CLI，离线测试三种模式、并发进度、取消、换窗、未保存、文件锁和定位失败等情形。配合 `-WithExample` 还会检查宽窗口、320 像素窄窗口、目录、两稿和风险页面，截图放在 `word/bin/`。测试使用模拟的 Word 窗口，不注册或加载插件。
 - `-WithVsto` 另需 Office 和 Word 互操作程序集及 VSTO 运行库，输出 `word/bin/DocxDiff.WordReview.dll`。这是宿主可引用的组件，独立预览包不带该 DLL。接入和限制见 [Windows 审阅预览](WORD.md)。
-- 只有显式加 `-WordTest` 才会启动独立的 Word 实例。测试在临时目录新建合成稿，检查存盘、修订、双窗口隔离和拒绝错误定位，再触发两稿和三稿的侧栏按钮并回读真实 Word 选区。它会短暂创建文档窗口，完成后关闭测试文档、退出该实例并清理临时文件。该开关不注册插件。
+- `-Addin` 需要 Office 和 Word 互操作程序集以及 Extensibility。配合 `-Package` 生成 `dist/docx-diff-addin-win-x64.zip`，包含 [Word 插件和按用户启用的安装程序](ADDIN.md)。编译与打包不会注册插件。
+- `-WordTest` 启动独立的 Word 实例。测试在临时目录新建合成稿，检查存盘、修订、双窗口隔离和拒绝错误定位，再触发两稿和三稿的侧栏按钮并回读真实 Word 选区。完成后关闭测试文档、退出该实例并清理临时文件。该开关不注册插件。
+- `-AddinTest` 要求没有运行中的 Word 和已有的同名注册项。它临时注册当前用户插件与窗格控件，启动 Word，核对功能区加载回调，并从自动化接口调用与按钮相同的窗格逻辑。测试在退出时撤销注册。若进程被强制终止，从本次构建的 `word/bin/addin/` 运行安装程序确认卸载。测试可执行文件不打包。
 
-独立窗口和侧栏共用 WPF 阅读界面。布局来自嵌入程序的 `word/Review.xaml`，原文只作为文字显示。Word 组件通过 `ElementHost` 将同一界面放入 VSTO 任务窗格所需的 Windows Forms 控件中。
+独立窗口和侧栏共用 WPF 阅读界面。布局来自嵌入程序的 `word/Review.xaml`，原文只作为文字显示。Word 组件通过 `ElementHost` 将同一界面放入任务窗格的 Windows Forms 控件中。
 
 设计文档的三张截图来自带合成示例的离线测试。更新界面后，核对 `word/bin/` 中的 `preview-home.png`、`preview-desktop.png` 和 `preview-risk.png`，再将对应文件复制到 `docs/images/`。
 
@@ -77,7 +80,7 @@ dotnet run --project tests/revision-views -c Release -- /path/to/pairs > verify.
 - [src/Analysis](../src/Analysis) 处理数值、表格和引用核查。
 - [src/Verification](../src/Verification) 处理三稿对应、逐词与格式复核及未决修订。
 - [src/Report](../src/Report) 包含离线 HTML 模板和报告生成代码。
-- [word](../word) 包含 Windows 独立预览程序、VSTO 审阅侧栏、构建脚本和离线测试。
+- [word](../word) 包含 Windows 独立窗口、Word 加载项、VSTO 适配器、构建脚本和测试。
 - [vendor/DocRefract.Core](../vendor/DocRefract.Core) 是基于 [DocRefract v0.2.4](https://github.com/jinyounghub/docrefract/tree/v0.2.4) 修改的 DOCX 比较核心。许可见 [licenses](../licenses)。
 
 ## 发布
