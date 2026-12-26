@@ -32,7 +32,7 @@ namespace DocxDiff.WordReview
             Paths = inputs.Select(Path.GetFullPath).ToArray();
         }
 
-        private static FileStream ReadShared(string path)
+        internal static FileStream ReadShared(string path)
         {
             var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (stream.Length == 0 || stream.Length > 128L * 1024 * 1024)
@@ -52,6 +52,11 @@ namespace DocxDiff.WordReview
         internal static string Fingerprint(string text)
         {
             using (var bytes = new MemoryStream(Encoding.UTF8.GetBytes(text))) return Hash(bytes);
+        }
+
+        internal static string FileHash(string path)
+        {
+            using (var input = ReadShared(path)) return Hash(input);
         }
 
         public void CheckSources(string[] expected, CancellationToken cancel)

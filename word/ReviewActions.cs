@@ -122,10 +122,14 @@ namespace DocxDiff.WordReview
                     lastWrite = stamp;
                     analysis = request;
                     report = value;
-                    store = new SeenStore(progressRoot, report);
-                    marked = store.Load();
-                    intents = store.LoadIntents();
-                    if (report.RevisionMarks > 0)
+                    if (replay != null) LoadReplay();
+                    else
+                    {
+                        store = new SeenStore(progressRoot, report);
+                        marked = store.Load();
+                        intents = store.LoadIntents();
+                    }
+                    if (replay == null && report.RevisionMarks > 0)
                         Status("当前稿有 " + report.RevisionMarks + " 个修订标记，请在 Word 中核对。");
                     Filter();
                     Layout();
@@ -147,7 +151,7 @@ namespace DocxDiff.WordReview
 
         private void Act(bool navigate, Intent? intent = null)
         {
-            if (Busy || stale || report == null || Selected == null) return;
+            if (Busy || stale || report == null || Selected == null || replay != null) return;
             var card = Selected;
             if (navigate && (card.Target == null || window == null)) return;
             try

@@ -96,7 +96,8 @@ namespace DocxDiff.WordReview
             seen.Content = card != null && marked.Contains(card.Id) ? "✓  已看" : "标记已看";
             locate.IsEnabled = card != null && card.Target != null && !stale;
             Show("IntentBar", card != null);
-            Find<FrameworkElement>("IntentBar").IsEnabled = !stale;
+            Find<FrameworkElement>("IntentBar").IsEnabled = !stale && replay == null;
+            if (replay != null && Choice(card) == Intent.None) Show("IntentBar", false);
             var choice = Choice(card);
             Find<Button>("Keep").Content = choice == Intent.Keep ? "✓  拟采纳" : "拟采纳";
             Find<Button>("Drop").Content = choice == Intent.Drop ? "✓  拟放弃" : "拟放弃";

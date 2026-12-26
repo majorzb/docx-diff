@@ -81,8 +81,16 @@ namespace DocxDiff.WordReview
         private void Snapshot(string name, int width, int height)
         {
             Arrange(width, height);
+            Render(View, name, width, height);
+        }
+
+        private static void Render(FrameworkElement visual, string name, int width, int height)
+        {
+            visual.Measure(new Size(width, height));
+            visual.Arrange(new Rect(0, 0, width, height));
+            visual.UpdateLayout();
             var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            image.Render(View);
+            image.Render(visual);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(image));
             using (var output = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preview-" + name + ".png")))
@@ -150,6 +158,71 @@ namespace DocxDiff.WordReview
             Assert(block.Inlines.OfType<Run>().All(r => r.FontStyle == FontStyles.Normal), "Formatting stays with its paragraph");
         }
 
+        private static void TestHistory(string cli, string dir, string basis, string proposal, Review full)
+        {
+            var archive = new History(Path.Combine(dir, "history"));
+            var cancel = CancellationToken.None;
+            int skipped;
+            Assert(archive.List(out skipped).Count == 0 && !Directory.Exists(archive.Root), "No implicit manuscript archive");
+            var item = new Round { Project = "示例论文", Label = "第一轮", Contributor = "作者" };
+            archive.Capture(item, new[] { basis }, new[] { "原稿" }, null, cancel);
+            var next = new Round { Project = item.Project, Label = "第二轮", Parent = item.Id, ReportKey = full.Key,
+                Mode = "Pair", Seen = new[] { full.Cards[0].Id },
+                Intentions = new Dictionary<string,string> { { full.Cards[1].Id, "Drop" } } };
+            archive.Capture(next, new[] { basis, proposal }, Roles(Mode.Pair), full.Hashes, cancel);
+            var list = archive.List(out skipped);
+            Assert(list.Count == 2 && skipped == 0 && list.Any(r => r.Parent == item.Id) && next.Id != item.Id, "Independent version events");
+            Assert(Directory.GetFiles(Path.Combine(archive.Root, "snapshots")).Length == 2, "Storage deduplication");
+            var draft = item.Drafts.First();
+            string restored = Path.Combine(dir, "恢复副本.docx");
+            archive.Restore(draft, restored);
+            Assert(Analysis.FileHash(restored) == full.Hashes.First(), "Restored original bytes");
+            Reject<IOException>(() => archive.Restore(draft, restored));
+            Reject<IOException>(() => archive.Restore(draft, proposal));
+            Reject<InvalidOperationException>(() => archive.Restore(draft, Path.Combine(archive.Root, "other.docx")));
+            Reject<InvalidDataException>(() => archive.Restore(draft, restored + ".docm"));
+            Reject<InvalidDataException>(() => archive.Resolve(new StoredDraft { Hash = "../etc" }));
+            Reject<InvalidDataException>(() => archive.Capture(new Round(), new[] { basis }, new[] { "原稿" },
+                new[] { full.Hashes.Last() }, cancel));
+            Reject<OperationCanceledException>(() => archive.Capture(new Round(), new[] { basis }, new[] { "原稿" },
+                null, new CancellationToken(true)));
+            using (var reader = new ReviewPane(cli, null, dir))
+            {
+                var sheet = new Timeline(reader);
+                var selector = sheet.At<ListBox>("Rounds");
+                Assert(selector.Items.Count == 2, "List stored versions");
+                sheet.At<TextBox>("Search").Text = "作者";
+                Assert(selector.Items.Count == 1, "Search by contributor");
+                sheet.At<Button>("First").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                sheet.At<TextBox>("Search").Text = "第二轮";
+                Assert(sheet.At<Button>("Compare").IsEnabled, "Select any two versions");
+                sheet.At<TextBox>("Search").Clear();
+                selector.SelectedItem = selector.Items.Cast<Round>().Single(r => r.Id == next.Id);
+                Render(sheet.Body, "timeline", 890, 730);
+                sheet.At<Button>("Archive").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert(sheet.At<ScrollViewer>("Form").Visibility == Visibility.Visible, "Archive opt-in form");
+                sheet.Host.Close();
+                reader.replay = list.Single(r => r.Id == next.Id);
+                reader.SetInputs(Mode.Pair, archive.Resolve(next.Drafts.First()), null, archive.Resolve(next.Drafts.Last()));
+                reader.Analyze();
+                reader.Drain();
+                Assert(reader.report != null && reader.report.Key == full.Key && reader.marked.SetEquals(next.Seen) &&
+                    reader.Choice(reader.report.Cards[1]) == Intent.Drop, "Replay original choices");
+                reader.Act(false);
+                Assert(!reader.Busy && reader.seen.Visibility == Visibility.Collapsed &&
+                    reader.Find<Button>("Tools").Visibility == Visibility.Collapsed, "No edits on historical views");
+                reader.replay.ReportKey = Analysis.Fingerprint("different report");
+                reader.LoadReplay();
+                Assert(reader.marked.Count == 0 && reader.intents.Count == 0, "Different report never reuses old choices");
+            }
+            File.WriteAllText(Path.Combine(archive.Root, "events", "bogus.json"), "{");
+            Assert(archive.List(out skipped).Count == 2 && skipped == 1, "Skip corrupted event without hiding other rounds");
+            File.WriteAllText(archive.Resolve(draft), "damaged");
+            Reject<InvalidDataException>(() => archive.Restore(draft, Path.Combine(dir, "broken.docx")));
+            Assert(!File.Exists(Path.Combine(dir, "broken.docx")) && Analysis.FileHash(basis) == full.Hashes.First() &&
+                Analysis.FileHash(proposal) == full.Hashes.Last(), "Corrupt snapshot does not affect source or restore");
+        }
+
         private static void RunSmoke(string cli, string template, string dir)
         {
             TestLocation();
@@ -162,6 +235,7 @@ namespace DocxDiff.WordReview
             var cancel = CancellationToken.None;
             var pair = new Analysis(cli, Mode.Pair, basis, proposal);
             var full = pair.Run(cancel);
+            TestHistory(cli, dir, basis, proposal, full);
             Assert(full.Cards.Count == 2 && full.Cards.All(c => c.Risk), "Pair risks");
             Assert(full.Cards.All(c => c.Target != null), "Body navigation");
             Assert(full.Cards.Any(c => c.Target.Matches("evaluated at 300 K.", "evaluated")), "Pair selects a changed word");

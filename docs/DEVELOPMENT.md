@@ -38,7 +38,7 @@
 
 独立窗口和侧栏共用 WPF 阅读界面。布局来自嵌入程序的 `word/Review.xaml`，原文只作为文字显示。Word 组件通过 `ElementHost` 将同一界面放入任务窗格的 Windows Forms 控件中。
 
-设计文档的三张截图来自带合成示例的离线测试。更新界面后，核对 `word/bin/` 中的 `preview-home.png`、`preview-desktop.png` 和 `preview-risk.png`，再将对应文件复制到 `docs/images/`。
+设计文档的截图来自带合成示例的离线测试。更新界面后，核对 `word/bin/` 中的 `preview-home.png`、`preview-desktop.png`、`preview-risk.png` 和 `preview-timeline.png`，再将对应文件复制到 `docs/images/`。版本库测试使用临时目录，覆盖内容去重、前后版本关联、恢复副本以及损坏记录与快照。
 
 ## 回归测试
 

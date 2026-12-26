@@ -132,6 +132,16 @@
         <TextBlock Text="docx-diff" FontSize="23" FontFamily="Georgia" FontWeight="Bold" VerticalAlignment="Center"/>
       </StackPanel>
       <Button x:Name="Directory" Content="目录" Visibility="Collapsed" Padding="8,6"/>
+      <Button x:Name="Tools" DockPanel.Dock="Right" Content="更多" Padding="9,7" ToolTip="版本与审阅工具">
+        <Button.ContextMenu>
+          <ContextMenu FontSize="14" Padding="4">
+            <MenuItem Header="版本时间线…" Padding="10,6"/>
+            <MenuItem Header="新建工作副本…" Padding="10,6" Visibility="Collapsed"/>
+            <MenuItem Header="逐条处理修订…" Padding="10,6" Visibility="Collapsed"/>
+            <MenuItem Header="导入 AI 建议…" Padding="10,6" Visibility="Collapsed"/>
+          </ContextMenu>
+        </Button.ContextMenu>
+      </Button>
       <Button x:Name="Example" DockPanel.Dock="Right" Content="打开示例" Style="{StaticResource Quiet}"/>
       <Button x:Name="Change" DockPanel.Dock="Right" Content="更换稿件" Visibility="Collapsed"/>
       <Button x:Name="Refresh" DockPanel.Dock="Right" Visibility="Collapsed" Padding="10,8" ToolTip="重新分析" AutomationProperties.Name="重新分析">

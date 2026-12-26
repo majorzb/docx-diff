@@ -13,16 +13,18 @@ $cli = Join-Path $dist 'docx-diff.exe'
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (!(Test-Path -LiteralPath $cli)) { throw 'Build the Windows CLI with ./build.sh first.' }
 [void][IO.Directory]::CreateDirectory($preview)
-$shared = @('Analysis.cs', 'Review.cs', 'Target.cs', 'SeenStore.cs', 'ReviewPane.cs', 'ReviewActions.cs', 'Reading.cs', 'InlineText.cs') |
+$shared = @('Analysis.cs', 'Review.cs', 'Target.cs', 'SeenStore.cs', 'ReviewPane.cs', 'ReviewActions.cs', 'Reading.cs', 'InlineText.cs',
+    'History.cs', 'Timeline.cs') |
     ForEach-Object { Join-Path $here $_ }
 
 function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [string[]]$references) {
     $arguments = @('/nologo', '/optimize+', '/langversion:5', '/codepage:65001', '/warn:4',
         "/target:$kind", "/out:$file", '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
-        '/reference:System.Web.Extensions.dll', '/reference:System.Xaml.dll',
+        '/reference:System.Web.Extensions.dll', '/reference:System.Xaml.dll', '/reference:System.Xml.Linq.dll',
+        '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
         "/lib:$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\WPF",
         '/reference:PresentationCore.dll', '/reference:PresentationFramework.dll', '/reference:WindowsBase.dll',
-        '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml")
+        '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml", "/resource:$here\Timeline.xaml,Timeline.xaml")
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
     if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
     if ($entry -in 'WordCheck.cs','WordHost.cs','addin\Connect.cs') { $arguments += Join-Path $here 'WordWindow.cs' }
@@ -104,7 +106,7 @@ if ($Addin -or $AddinTest) {
 
 if ($Test) {
     $smoke = Join-Path $bin 'Smoke.exe'
-    Build-ReviewAssembly exe $smoke 'Smoke.cs' @('System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll')
+    Build-ReviewAssembly exe $smoke 'Smoke.cs' @()
     & $smoke (Join-Path $preview 'docx-diff.exe') (Join-Path $root 'examples\before.docx')
     if ($LASTEXITCODE -ne 0) { throw 'Offline smoke tests failed.' }
 }

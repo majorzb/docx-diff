@@ -16,6 +16,8 @@ namespace DocxDiff.WordReview
     {
         public readonly Grid View;
         private readonly string cli, progressRoot;
+        private readonly History history;
+        private Round replay;
         private readonly IWindow window;
         private readonly string[] paths = new string[3];
         private readonly RadioButton[] modes;
@@ -53,6 +55,7 @@ namespace DocxDiff.WordReview
             window = host;
             progressRoot = progressDirectory ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "docx-diff", "seen");
+            history = new History(Path.Combine(progressDirectory ?? Path.GetDirectoryName(progressRoot), "history"));
             using (var resource = typeof(ReviewPane).Assembly.GetManifestResourceStream("Review.xaml"))
                 View = (Grid)XamlReader.Load(resource);
             modes = new[] { Find<RadioButton>("Pair"), Find<RadioButton>("Revisions"), Find<RadioButton>("Verify") };
@@ -73,6 +76,13 @@ namespace DocxDiff.WordReview
                 files[i].Click += delegate { Choose(index); };
             }
             files[2].IsEnabled = host == null;
+            var tools = Find<Button>("Tools");
+            OnClick("Tools", delegate {
+                tools.ContextMenu.PlacementTarget = tools;
+                tools.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                tools.ContextMenu.IsOpen = true;
+            });
+            Tool(0, OpenTimeline);
             OnClick("Analyze", Analyze);
             OnClick("Refresh", Analyze);
             OnClick("Change", ResetReport);
@@ -176,21 +186,24 @@ namespace DocxDiff.WordReview
             narrow = width < 770;
             bool reading = report != null;
             Show("Brand", !reading || !narrow);
-            Show("StartPage", !reading);
+            Show("StartPage", !reading && replay == null);
             Show("Workspace", reading);
-            Show("Change", reading);
-            Show("Refresh", reading);
-            Show("Example", !reading && window == null && examples.All(File.Exists));
+            Show("Tools", replay == null);
+            Show("Change", reading && replay == null);
+            Show("Refresh", reading && replay == null);
+            Show("Example", !reading && window == null && replay == null && examples.All(File.Exists));
             Show("Notice", reading && report.Notice.Length != 0);
             Show("Directory", reading && narrow);
             Show("Index", !narrow || showIndex);
             Show("Reader", !narrow || !showIndex);
             Show("Locate", window != null);
+            Show("Seen", replay == null);
             Find<Button>("Directory").Content = showIndex ? "返回" : "目录";
             Find<Button>("Change").Content = narrow ? "换稿" : "更换稿件";
-            string title = reading ? Path.GetFileName(analysis.Paths.Last()) : "";
+            string title = replay != null ? replay.Drafts.Last().Name : reading ? Path.GetFileName(analysis.Paths.Last()) : "";
             Text("Title", reading && !narrow ? modes[(int)Current].Content + "   /   " + title : title);
-            Find<TextBlock>("Title").ToolTip = reading ? String.Join("\n", analysis.Paths) : null;
+            Find<TextBlock>("Title").ToolTip = replay != null ? String.Join("\n", replay.Drafts.Select(d => d.ToString())) :
+                reading ? String.Join("\n", analysis.Paths) : null;
             Find<DockPanel>("Top").Margin = narrow ? new Thickness(10, 9, 10, 9) : new Thickness(24, 12, 24, 12);
             Find<DockPanel>("Footer").Margin = narrow ? new Thickness(8, 10, 8, 10) : new Thickness(28, 15, 28, 15);
             var columns = Find<Grid>("Workspace").ColumnDefinitions;
