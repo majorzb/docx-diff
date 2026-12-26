@@ -27,7 +27,7 @@ namespace DocxDiff.WordReview
 
         private void Enable(bool enabled)
         {
-            foreach (var part in new[] { "Setup", "Workspace", "Top" })
+            foreach (var part in new[] { "Setup", "Workspace", "Top", "WorkBar" })
                 Find<FrameworkElement>(part).IsEnabled = enabled;
         }
 
@@ -73,7 +73,7 @@ namespace DocxDiff.WordReview
         // triggers reanalysis but never authorizes an action without hashing.
         internal void ObserveCurrent()
         {
-            if (window == null || disposed || Busy || report == null) return;
+            if (window == null || disposed || Busy || inDialog || report == null) return;
             try
             {
                 string path = window.SavedPath();

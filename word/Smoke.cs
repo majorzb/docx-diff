@@ -223,6 +223,30 @@ namespace DocxDiff.WordReview
                 Analysis.FileHash(proposal) == full.Hashes.Last(), "Corrupt snapshot does not affect source or restore");
         }
 
+        private static void TestProof(string template, string dir, string tracked)
+        {
+            var proof = NativeProof.Match(tracked, true, "Test", " B");
+            Assert(proof != null && proof.Outcome(true) == "A B" && proof.Outcome(false) == "A", "Isolated text revision proof");
+            Assert(NativeProof.Match(tracked, true, "Other", " B") == null, "Revision author mismatch");
+            Assert(NativeProof.Match(tracked, false, "Test", " B") == null, "Revision type mismatch");
+            const string insert = "<w:ins w:id='2' w:author='Test'><w:r><w:t>change</w:t></w:r></w:ins>";
+            const string para = "<w:p>" + insert + "</w:p>";
+            string[] cases = { para + para, "<w:tbl><w:tr><w:tc>" + para + "</w:tc></w:tr></w:tbl>",
+                "<w:p><w:hyperlink>" + insert + "</w:hyperlink></w:p>",
+                "<w:p><w:bookmarkStart w:id='1'/></w:p>" + para + "<w:p><w:bookmarkEnd w:id='1'/></w:p>",
+                "<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r></w:p>" + para,
+                "<w:p><w:del w:author='Test'><w:r><w:delText>a</w:delText></w:r></w:del>" + insert + "</w:p>",
+                "<w:p>" + insert + "<w:r><w:footnoteReference w:id='2'/></w:r></w:p>" };
+            for (int i = 0; i < cases.Length; i++)
+            {
+                var path = Document(template, dir, "受限修订" + i, cases[i]);
+                Assert(NativeProof.Match(path, true, "Test", "change") == null, "Blocked protected or ambiguous text " + i);
+            }
+            var accepted = Document(template, dir, "已确认", "<w:p><w:r><w:t>A B</w:t></w:r></w:p>");
+            Assert(proof.CheckSaved(accepted, true) && !proof.CheckSaved(accepted, false) &&
+                !proof.CheckSaved(tracked, true), "Reopen and verify actual saved paragraph");
+        }
+
         private static void RunSmoke(string cli, string template, string dir)
         {
             TestLocation();
@@ -234,6 +258,7 @@ namespace DocxDiff.WordReview
                 "<w:ins w:id=\"1\" w:author=\"Test\"><w:r><w:t xml:space=\"preserve\"> B</w:t></w:r></w:ins></w:p>");
             var cancel = CancellationToken.None;
             var pair = new Analysis(cli, Mode.Pair, basis, proposal);
+            TestProof(template, dir, tracked);
             var full = pair.Run(cancel);
             TestHistory(cli, dir, basis, proposal, full);
             Assert(full.Cards.Count == 2 && full.Cards.All(c => c.Risk), "Pair risks");

@@ -11,6 +11,49 @@ using Word = Microsoft.Office.Interop.Word;
 
 namespace DocxDiff.WordReview
 {
+    internal sealed partial class ReviewPane
+    {
+        internal static void TestNativePanel(ReviewPane pane, WordWork work, Action<bool, string> check)
+        {
+            bool permission = false;
+            int confirmations = 0;
+            var panel = new NativePanel(pane, work, question => {
+                confirmations++;
+                check(question.Contains(work.FileName), "confirmation identifies this copy");
+                return permission;
+            });
+            var root = panel.Body;
+            // Word fills revision authors from the local Office profile.
+            // The screenshot is a public test fixture, so use a sample label.
+            panel.At<TextBlock>("Author").Text = "修订作者    示例作者";
+            root.Measure(new Size(650, 620));
+            root.Arrange(new Rect(0, 0, 650, 620));
+            root.UpdateLayout();
+            check(panel.At<TextBlock>("Kept").Text == "A new result." &&
+                panel.At<TextBlock>("Dropped").Text == "A result.", "show both actual outcomes");
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap(650, 620, 96, 96,
+                System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(root);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using (var file = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preview-native.png"))) png.Save(file);
+            string hash = Analysis.FileHash(work.FileName);
+            var reject = panel.At<Button>("Reject");
+            reject.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(confirmations == 1 && !panel.Changed && Analysis.FileHash(work.FileName) == hash,
+                "cancel does not change the copy");
+            permission = true;
+            reject.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(confirmations == 2 && panel.Changed && work.Window.Native.Document.Paragraphs[1].Range.Text == "A result.\r",
+                "reject insertion via the review button " + panel.At<TextBlock>("Status").Text);
+            var accept = panel.At<Button>("Accept");
+            accept.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(confirmations == 3 && work.Window.Native.Document.Paragraphs[2].Range.Text == "Keep word.\r" &&
+                !accept.IsEnabled && !reject.IsEnabled, "accept deletion via the button and stop at complex change");
+            panel.Host.Close();
+        }
+    }
+
     // Explicit opt-in only. No document arguments, no add-in registration.
     internal static class WordCheck
     {
@@ -45,6 +88,97 @@ namespace DocxDiff.WordReview
                 Thread.Sleep(10);
             }
             if (pane.Busy) throw new TimeoutException("Word-hosted review did not finish");
+        }
+
+        private static void Refused(Action action, string name)
+        {
+            try { action(); }
+            catch (InvalidOperationException) { Check(true, name); return; }
+            catch (IOException) { Check(true, name); return; }
+            throw new InvalidOperationException("Unexpectedly allowed " + name);
+        }
+
+        private static void TestWork(Word.Application app, string dir, string cli)
+        {
+            Word.Document source = null, copy = null;
+            try
+            {
+                source = app.Documents.Add(Visible: true);
+                source.TrackRevisions = false;
+                source.Content.Text = "A result.\rKeep this word.\rComplex case.\rMore context.";
+                source.TrackRevisions = true;
+                source.Range(2, 2).Text = "new ";
+                var line = source.Paragraphs[2].Range;
+                source.Range(line.Start + 5, line.Start + 10).Delete();
+                line = source.Paragraphs[3].Range;
+                source.Range(line.Start, line.Start + 7).Text = "Changed";
+                var input = Path.Combine(dir, "原生修订.docx");
+                var output = Path.Combine(dir, "工作副本.docx");
+                Save(source, input);
+                string original = Analysis.FileHash(input);
+                var view = new WordHost.BoundWindow(source.Windows[1]);
+                var history = new History(Path.Combine(dir, "history"));
+                Refused(() => WordWork.Create(view, input, input, history), "work refuses overwrite");
+                var work = WordWork.Create(view, input, output, history);
+                copy = work.Window.Native.Document;
+                Check(!Object.ReferenceEquals(copy, source) && Analysis.FileHash(output) == original && copy.TrackRevisions,
+                    "new copy retains tracked changes");
+                var one = work.Read(1);
+                Check(one.Ready && one.Insert && one.Text == "new ", "unique insertion identified " + one.Message);
+                var changed = work.Read(3);
+                Check(!changed.Ready, "coupled replacement blocked");
+                Refused(() => work.Apply(changed, true), "complex revision refused");
+                source.Activate();
+                Refused(() => work.Apply(one, true), "wrong window refused");
+                copy.Activate();
+                var second = copy.Windows[1].NewWindow();
+                copy.Windows[1].Activate();
+                Refused(() => work.Apply(one, true), "multiple views refused");
+                second.Close();
+                work.Window.Native.Activate();
+                var accepted = work.Apply(one, true);
+                Check(accepted.Verification != null && copy.Saved && copy.Paragraphs[1].Range.Text == "A new result.\r",
+                    "accept one insertion, save and verify");
+                Refused(() => work.Apply(one, true), "stale action refused");
+                var two = work.Read(1);
+                Check(two.Ready && !two.Insert && two.Text == "this ", "unique deletion identified " + two.Message);
+                var rejected = work.Apply(two, false);
+                Check(rejected.Parent == accepted.Id && copy.Saved && copy.Paragraphs[2].Range.Text == "Keep this word.\r",
+                    "reject one deletion, save and verify");
+                int skipped;
+                var events = history.List(out skipped);
+                Check(skipped == 0 && events.Count == 3 && events.All(e => File.Exists(history.Resolve(e.Drafts[0]))),
+                    "original and two saved outcomes remain available");
+                Check(Analysis.FileHash(input) == original && source.Saved && copy.TrackRevisions &&
+                    copy.Revisions.Count == source.Revisions.Count - 2, "source unchanged, unrelated revisions retained");
+                copy.Range(0, 0).Text = "Edited ";
+                Refused(() => work.Read(1), "unsaved manual edit stops session");
+                copy.Save();
+                Refused(() => work.Read(1), "saved manual edit invalidates session");
+                Save(copy, Path.Combine(dir, "副本另存.docx"));
+                Refused(() => work.Read(1), "Save As never transfers session");
+                ((Word._Document)copy).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+                copy = null;
+                source.Activate();
+                var uiCopy = WordWork.Create(view, input, Path.Combine(dir, "按钮副本.docx"), history);
+                copy = uiCopy.Window.Native.Document;
+                using (var pane = new ReviewPane(cli, uiCopy.Window, dir))
+                {
+                    pane.AttachCopy(uiCopy);
+                    Drain(pane);
+                    Check(((DockPanel)pane.View.FindName("WorkBar")).Visibility == Visibility.Visible, "work banner on the copy");
+                    ReviewPane.TestNativePanel(pane, uiCopy, Check);
+                    pane.ObserveCurrent();
+                    Drain(pane);
+                    Check(copy.Saved && copy.Revisions.Count == source.Revisions.Count - 2 && Analysis.FileHash(input) == original,
+                        "UI actions saved only the work file");
+                }
+            }
+            finally
+            {
+                if (copy != null) ((Word._Document)copy).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+                if (source != null) ((Word._Document)source).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+            }
         }
 
         private static void Test(string cli, string dir)
@@ -146,6 +280,7 @@ namespace DocxDiff.WordReview
                     Check(((TextBlock)pane.View.FindName("Title")).Text.Contains("另存稿.docx"), "refresh Save As with new title");
                 }
                 Check(doc.Saved, "final selection leaves document saved");
+                TestWork(app, dir, cli);
             }
             finally
             {

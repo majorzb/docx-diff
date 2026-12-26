@@ -136,7 +136,12 @@ namespace DocxDiff.WordReview
                 finally { Running = false; Body.IsEnabled = true; }
             }
 
-            internal void Open() { Host.ShowDialog(); }
+            internal void Open()
+            {
+                Owner.inDialog = true;
+                try { Host.ShowDialog(); }
+                finally { Owner.inDialog = false; }
+            }
         }
 
         private sealed class Timeline : Sheet

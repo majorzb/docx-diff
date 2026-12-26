@@ -37,7 +37,7 @@ namespace DocxDiff.WordReview
         private bool stale;
         private List<Card> shown = new List<Card>();
         private CancellationTokenSource work;
-        private bool disposed, narrow, showIndex, filtering;
+        private bool disposed, narrow, showIndex, filtering, inDialog;
         private Mode Current;
         public event Action Finished;
 

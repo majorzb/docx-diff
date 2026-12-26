@@ -1,0 +1,51 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" TextElement.FontSize="14"
+      TextElement.Foreground="#292923" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
+      Background="#FAF9F6" Language="zh-CN">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border BorderBrush="#E5E2D9" BorderThickness="0,0,0,1" Padding="25,18">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="Previous" Content="上一条" Padding="10,7"/>
+        <TextBlock x:Name="Position" Foreground="#706D64" VerticalAlignment="Center" Margin="6,0"/>
+        <Button x:Name="Next" Content="下一条" Padding="10,7"/>
+      </StackPanel>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="逐条处理修订" FontSize="21" FontWeight="SemiBold"/>
+        <TextBlock x:Name="File" Margin="0,5,12,0" FontSize="13" Foreground="#32674E" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="Page">
+    <StackPanel Margin="30,22,30,28">
+      <TextBlock x:Name="Author" Foreground="#706D64" FontSize="13" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Change" TextWrapping="Wrap" FontSize="19" FontWeight="SemiBold" Margin="0,8,0,12"/>
+      <StackPanel x:Name="Outcomes">
+        <Border Background="#EDF1E9" CornerRadius="9" Padding="18,16" Margin="0,10,0,12">
+          <StackPanel>
+            <TextBlock Text="接受后的正文" Foreground="#32674E" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Kept" FontFamily="Georgia, Microsoft YaHei UI" FontSize="18" LineHeight="29" Margin="0,7,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+        <Border Background="#F2F1EB" CornerRadius="9" Padding="18,16">
+          <StackPanel>
+            <TextBlock Text="拒绝后的正文" Foreground="#706D64" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Dropped" FontFamily="Georgia, Microsoft YaHei UI" FontSize="18" LineHeight="29" Margin="0,7,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <TextBlock x:Name="Explanation" FontSize="14" TextWrapping="Wrap" LineHeight="23" Foreground="#706D64" Margin="0,20,0,0"/>
+    </StackPanel>
+  </ScrollViewer>
+  <Border Grid.Row="2" BorderBrush="#E5E2D9" BorderThickness="0,1,0,0" Padding="25,15">
+    <StackPanel>
+      <TextBlock x:Name="Status" Foreground="#784227" FontSize="13" TextWrapping="Wrap" LineHeight="21"/>
+      <DockPanel Margin="0,9,0,0" LastChildFill="False">
+        <Button x:Name="Done" Content="返回审阅" IsCancel="True"/>
+        <Button x:Name="Accept" DockPanel.Dock="Right" Style="{DynamicResource Primary}" Content="接受此条…" Padding="16,9"/>
+        <Button x:Name="Reject" DockPanel.Dock="Right" Style="{DynamicResource Quiet}" Content="拒绝此条…" Padding="16,9" Margin="0,0,9,0"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Grid>

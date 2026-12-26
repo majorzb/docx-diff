@@ -157,6 +157,7 @@ namespace DocxDiff.WordReview
                     if (entry.Content == null) throw new InvalidOperationException("Word 未能加载审阅控件。");
                     string dir = Path.GetDirectoryName(typeof(Connect).Assembly.Location);
                     entry.Content.Attach(Path.Combine(dir,"docx-diff.exe"), entry.Window);
+                    entry.Content.Pane.EnableCopies(BindCopy);
                     task.DockPosition = Office.MsoCTPDockPosition.msoCTPDockPositionRight;
                     task.Width = 390;
                     task.Visible = true;
@@ -179,6 +180,16 @@ namespace DocxDiff.WordReview
             var window = app.ActiveWindow;
             return panes.TryGetValue(window.Hwnd, out entry) && !entry.Content.IsDisposed &&
                 entry.Window.Matches(window) ? entry : null;
+        }
+
+        private void BindCopy(WordWork work)
+        {
+            if (app == null || !work.Window.Matches(app.ActiveWindow))
+                throw new InvalidOperationException("工作副本已创建，当前窗口已切换。请手工核对。");
+            ShowReview();
+            var entry = Active();
+            if (entry == null) throw new InvalidOperationException("工作副本已创建，侧栏尚未就绪。");
+            entry.Content.Pane.AttachCopy(work);
         }
 
         public void HideReview()
@@ -228,7 +239,11 @@ namespace DocxDiff.WordReview
                 else
                 {
                     var entry = Active();
-                    if (entry != null && entry.Task.Visible) entry.Content.Pane.ObserveCurrent();
+                    if (entry != null && entry.Task.Visible)
+                    {
+                        entry.Content.Pane.ObserveCopy();
+                        entry.Content.Pane.ObserveCurrent();
+                    }
                 }
             }
             catch (COMException) { } // Busy or modal Word, retry on the next tick.

@@ -14,6 +14,7 @@ namespace DocxDiff.WordReview
             private readonly Word.Document document;
             private readonly int handle;
             private readonly int thread;
+            internal Word.Window Native { get { return window; } }
 
             public BoundWindow(Word.Window owner)
             {

@@ -27,7 +27,11 @@ function Build-ReviewAssembly([string]$kind, [string]$file, [string]$entry, [str
         '/reference:WindowsFormsIntegration.dll', "/resource:$here\Review.xaml,Review.xaml", "/resource:$here\Timeline.xaml,Timeline.xaml")
     foreach ($ref in $references) { $arguments += "/reference:$ref" }
     if ($entry -eq 'WordCheck.cs') { $arguments += Join-Path $here 'WordHost.cs' }
-    if ($entry -in 'WordCheck.cs','WordHost.cs','addin\Connect.cs') { $arguments += Join-Path $here 'WordWindow.cs' }
+    if ($entry -ne 'Preview.cs') { $arguments += Join-Path $here 'NativeProof.cs' }
+    if ($entry -in 'WordCheck.cs','WordHost.cs','addin\Connect.cs') {
+        foreach ($source in @('WordWindow.cs', 'WordWork.cs', 'NativePane.cs')) { $arguments += Join-Path $here $source }
+        $arguments += "/resource:$here\Native.xaml,Native.xaml"
+    }
     if ($entry -eq 'addin\Connect.cs') { $arguments += Join-Path $here 'addin\Identity.cs' }
     & $csc @arguments @shared (Join-Path $here $entry)
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $file" }

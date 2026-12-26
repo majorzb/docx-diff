@@ -121,7 +121,7 @@
     </Style>
   </Grid.Resources>
   <Grid.RowDefinitions>
-    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
   </Grid.RowDefinitions>
   <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
     <DockPanel x:Name="Top" LastChildFill="True" Margin="23,12">
@@ -156,7 +156,11 @@
     <TextBlock x:Name="Message" TextWrapping="Wrap" VerticalAlignment="Center" Margin="19,9" FontSize="13" Foreground="#784227"/>
   </DockPanel>
 
-  <ScrollViewer Grid.Row="2" x:Name="StartPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <DockPanel Grid.Row="2" x:Name="WorkBar" Visibility="Collapsed" Background="#EDF1E9">
+    <Button DockPanel.Dock="Right" Content="逐条处理修订…" x:Name="Process" Foreground="#32674E" Margin="0,3,8,3"/>
+    <TextBlock x:Name="WorkLabel" Foreground="#32674E" VerticalAlignment="Center" Margin="16,0,5,0" FontSize="13" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+  <ScrollViewer Grid.Row="3" x:Name="StartPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid VerticalAlignment="Center" Margin="20,24,20,52">
       <StackPanel x:Name="Setup" MaxWidth="520" HorizontalAlignment="Stretch">
         <TextBlock x:Name="StartTitle" Text="审阅文稿" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center"/>
@@ -176,7 +180,7 @@
       </StackPanel>
     </Grid>
   </ScrollViewer>
-  <Grid x:Name="Workspace" Grid.Row="2" Visibility="Collapsed">
+  <Grid x:Name="Workspace" Grid.Row="3" Visibility="Collapsed">
     <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border x:Name="Index" Background="#F2F1EB" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
       <Grid Margin="14,21,14,10">

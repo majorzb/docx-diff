@@ -67,6 +67,8 @@ DocxDiff.WordReview.WordHost.Open(this.CustomTaskPanes, this.Application.ActiveW
 
 原生插件只监测当前活动窗口里可见的侧栏。Word 出现未保存编辑时，旧报告仍可阅读，暂时禁用定位和记录。保存或另存后自动重新分析。回到先前的窗口时也会重新检查。定位、已看和意向操作都会重新核对磁盘文件摘要。
 
-定位仅适用于不含未决修订的当前稿。先确认原文在正文中唯一，再用 [Document.Range](https://learn.microsoft.com/en-us/office/vba/api/word.document.range) 回读上下文和目标文字。两者一致时才[选中](https://learn.microsoft.com/en-us/office/vba/api/word.range.select)目标。多子项只尝试第一个具有可用文字范围的子项。内容重复、范围不符、无法确定、删除后没有对应文字、表格、页眉和脚注等场景请手工定位。侧栏不执行接受、拒绝、编辑或保存。
+定位仅适用于不含未决修订的当前稿。先确认原文在正文中唯一，再用 [Document.Range](https://learn.microsoft.com/en-us/office/vba/api/word.document.range) 回读上下文和目标文字。两者一致时才[选中](https://learn.microsoft.com/en-us/office/vba/api/word.range.select)目标。多子项只尝试第一个具有可用文字范围的子项。内容重复、范围不符、无法确定、删除后没有对应文字、表格、页眉和脚注等场景请手工定位。
+
+原生插件另有[工作副本模式](ADDIN.md#处理原生修订)。这个模式直接读取 [Word 原生修订](https://learn.microsoft.com/en-us/office/vba/api/word.document.revisions)，并与保存的 DOCX 核对作者、操作、文字和上下文。确认后对单条修订执行[接受](https://learn.microsoft.com/en-us/office/vba/api/word.revision.accept)或[拒绝](https://learn.microsoft.com/en-us/office/vba/api/word.revision.reject)。比较报告中的审阅项不能用来定位要执行的修订。
 
 已在独立 Word 16.0 实例中临时注册原生 COM 插件，验证启动加载、功能区回调、窗格显示和隐藏、多窗口与多文档清理、断开连接和撤销注册。另用合成稿核对真实选区、另存、未保存编辑、原生修订和接受后的逐词定位。构建入口见仓库的 `docs/DEVELOPMENT.md`。
