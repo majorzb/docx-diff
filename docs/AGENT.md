@@ -78,6 +78,8 @@ jq -c '.changes[] | {id,category,operation,beforeAnchor,afterAnchor,beforeText,a
 
 两稿比较或 `revisions` 加 `--risks --json` 只取敏感项，加 `--include-risks --json` 保留全部改动并附上提示。无提示的记录省略 `risks`。读取 `risks[].code` 和 `risks[].message` 核查数值、部分字符格式、公式、引用、表格和图像，可能有误报或遗漏。使用 `final` 或 `original` 视图时，`before` 和 `after` 对应侧的 `revisionMarkCount` 是投影前识别到的修订标记数，不能当作 Word 中的操作次数。
 
+这两种风险检查会为可定位的文字或格式附上 `reviewSpans[]`。按 `before.start` 和 `before.length` 在 `beforeText` 中读取旧文字，改稿同理。字符格式可另读 `value`。其中一个范围缺失时，该侧没有对应文字。坐标是各自段落归一化后的 UTF-16 单元，不可直接用作 Word 选区。
+
 ## 复核人工取舍后的结果稿
 
 ```bash

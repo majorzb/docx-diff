@@ -63,9 +63,9 @@ static partial class Review
                 body.Append($"<section><div class='property'>{E(f.Property)}");
                 if(f.Status!=item.Status) body.Append($" <span class='{f.Status}'>{Label(f.Status)}</span>");
                 body.Append("</div><div class='values'>");
-                Cell("基准",item.BaseAnchor,f.Base);
-                Cell("建议",item.SuggestionAnchor,f.Suggestion);
-                Cell("结果",item.ResultAnchor,f.Result);
+                Cell("基准",item.BaseAnchor,f.Base,f.Property);
+                Cell("建议",item.SuggestionAnchor,f.Suggestion,f.Property);
+                Cell("结果",item.ResultAnchor,f.Result,f.Property);
                 body.Append("</div>");
                 if(f.Reason!=null) body.Append($"<div class='why'>{E(f.Reason)}</div>");
                 body.Append("</section>");
@@ -75,7 +75,7 @@ static partial class Review
         using var reader=new StreamReader(typeof(Review).Assembly.GetManifestResourceStream("DocxDiff.Verify.html")!);
         return reader.ReadToEnd().Replace("@@BODY@@",body.ToString());
 
-        void Cell(string title,string? anchor,Evidence? evidence)
+        void Cell(string title,string? anchor,Evidence? evidence,string property)
         {
             body.Append($"<div><small title='{E(anchor)}'>{title} · {E(Location(anchor))}</small>");
             if(evidence==null) body.Append("<em>无对应项</em>");
@@ -84,7 +84,17 @@ static partial class Review
                 body.Append($"<strong>{(evidence.Value.Length==0?"∅":E(evidence.Value))}</strong>");
                 if(evidence.Source!=null) body.Append($"<small>{E(evidence.Source)}</small>");
                 if(evidence.Context is {} context && evidence.ContextStart is int start && evidence.Length is int length)
-                    body.Append($"<div class='context'>{E(context[..start])}<mark>{(length>0?E(context.Substring(start,length)):"│")}</mark>{E(context[(start+length)..])}</div>");
+                {
+                    string literal=length>0?E(context.Substring(start,length)):"│";
+                    string marked=(property,evidence.Value) switch {
+                        ("上下标","下标")=>$"<sub>{literal}</sub>",
+                        ("上下标","上标")=>$"<sup>{literal}</sup>",
+                        ("斜体","开启")=>$"<i>{literal}</i>",
+                        ("加粗","开启")=>$"<b>{literal}</b>",
+                        _=>literal
+                    };
+                    body.Append($"<div class='context'>{E(context[..start])}<mark>{marked}</mark>{E(context[(start+length)..])}</div>");
+                }
             }
             body.Append("</div>");
         }

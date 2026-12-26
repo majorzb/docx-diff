@@ -80,7 +80,9 @@ internal sealed partial class Verifier
     private sealed record RunDelta(string Field,CharacterValue Old,CharacterValue Next,CharacterValue? Actual,
         Outcome Status,string? Reason);
 
-    private static List<Finding> RunChanges(DocumentNode b,DocumentNode c,DocumentNode d,Passage source,TokenMap? x,TokenMap? y)
+    private static Evidence Show(Passage t,int a,int b,CharacterValue v)=>t.Slice(a,b,v.Value) with { Source=v.Source };
+
+    private List<Finding> RunChanges(DocumentNode b,DocumentNode c,DocumentNode d,Passage source,TokenMap? x,TokenMap? y)
     {
         var changes=new List<Finding>();
         if(x==null || y==null || new[]{b,c,d}.All(n=>n.Appearance.Length==0 && n.Info?.Formatting.Count is null or 0))
@@ -90,11 +92,32 @@ internal sealed partial class Verifier
         var actual=new FormatReader(d);
         var spans=new List<(RunDelta Delta,int First,int End)>();
         var previous=new Dictionary<RunDelta,int>();
-        for(int i=0;i<source.Count;i++)
+        for(int i=0;i<=source.Count;i++)
         {
+            if(y.Left[i]<y.Right[i]) InsertedFormats(changes,i,x,y,proposed,actual);
+            if(i==source.Count) break;
             int j=x.Right[i], k=y.Right[i];
-            if(j==x.Left[i+1]) continue;
             bool deleted=k==y.Left[i+1];
+            if(j==x.Left[i+1])
+            {
+                // Rejecting a deletion does not imply retaining the old format.
+                if(!deleted)
+                {
+                    var original=before.Read(source,i);
+                    var retained=actual.Read(y.Target,k);
+                    foreach(string field in original.Keys.Union(retained.Keys))
+                    {
+                        var a=original.GetValueOrDefault(field,DefaultFor(field));
+                        var v=retained.GetValueOrDefault(field,DefaultFor(field));
+                        if(a.Value==v.Value) continue;
+                        bool unsure=x.Ambiguous[i] || y.Ambiguous[i] || source.Tokens[i]!=y.Target.Tokens[k]
+                            || a.Value=="未知" || v.Value=="未知";
+                        changes.Add(new(field,unsure?Outcome.Uncertain:Outcome.Extra,Show(source,i,i+1,a),null,
+                            Show(y.Target,k,k+1,v),unsure?"建议删除的文字在结果稿中无法唯一对应。":"结果稿保留了建议删除的文字，并另改了格式。"));
+                    }
+                }
+                continue;
+            }
             var old=before.Read(source,i);
             var next=proposed.Read(x.Target,j);
             var saved=deleted?[]:actual.Read(y.Target,k);
@@ -128,11 +151,10 @@ internal sealed partial class Verifier
         }
         foreach(var (delta,start,end) in spans)
         {
-            static Evidence Show(Passage t,int a,int b,CharacterValue v)=>t.Slice(a,b,v.Value) with { Source=v.Source };
             changes.Add(new(delta.Field,delta.Status,Show(source,start,end,delta.Old),
                 Show(x.Target,x.Right[start],x.Left[end],delta.Next),
                 delta.Actual==null?null:Show(y.Target,y.Right[start],y.Left[end],delta.Actual),delta.Reason));
         }
-        return changes;
+        return changes.OrderBy(f=>f.Result?.Start??f.Suggestion?.Start).ToList();
     }
 }

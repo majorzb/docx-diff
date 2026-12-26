@@ -2,12 +2,17 @@
 namespace DocRefract.Core.Model;
 
 public sealed record Risk(string Code,string Message);
+// Intervals in normalized paragraph text. Values describe formatting only.
+public sealed record ReviewRange(int Start,int Length,string? Value);
+public sealed record ReviewSpan(string Property,ReviewRange? Before,ReviewRange? After);
 
 public sealed record ChangeRecord
 {
     public required string Id { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Risk[]? Risks { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReviewSpan[]? ReviewSpans { get; init; }
 
     public required ChangeCategory Category { get; init; }
 

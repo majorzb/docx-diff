@@ -142,6 +142,33 @@ verify plain fontsize fontsize 0 '.summary.accepted==1 and .summary.withRisks==0
 doc water "<w:p>$(run H)$(run 2 '<w:vertAlign w:val="subscript"/>')$(run O)</w:p>"
 doc flat "$(p 'H2O')"
 verify water water flat 1 'any(.items[].risks[];.code=="vertical")'
+# Suggestions may add formatted text that has no corresponding run in B.
+doc noinsert "$(p 'We recorded values.')"
+doc insertsub "<w:p>$(run 'We recorded H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O values.')</w:p>"
+doc insertsimple "$(p 'We recorded H2O values.')"
+verify noinsert insertsub insertsimple 1 'any(.items[]; .category=="text" and .status=="accepted") and
+  any(.items[]; .category=="format" and .status=="rejected" and any(.risks[]; .code=="vertical")
+    and any(.parts[]; .base==null and .suggestion.value=="下标" and .result.value=="基线" and .result.length==1))'
+grep -q '<mark><sub>2</sub></mark>' "$tmp/out/index.html"
+verify noinsert insertsub noinsert 1 '.summary.withRisks==0 and all(.items[]; .status=="rejected")'
+verify noinsert insertsub insertsub 1 'all(.items[]; .status=="accepted") and any(.items[].risks[]; .code=="vertical")'
+doc twoformats "<w:p>$(run 'We ' )$(run recorded '<w:i/>')$(run ' H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O values.')</w:p>"
+doc oneformat "<w:p>$(run 'We ' )$(run recorded '<w:i/>')$(run ' H2O values.')</w:p>"
+verify noinsert twoformats oneformat 1 'any(.items[]; .category=="format" and .status=="partial" and
+    any(.parts[];.property=="斜体" and .status=="accepted") and any(.parts[];.property=="上下标" and .status=="rejected"))'
+doc insertmany "<w:p>$(run 'We recorded ')$(run fresh '<w:i/>')$(run ' H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O values.')</w:p>"
+verify noinsert insertmany insertsimple 1 'any(.items[].risks[];.code=="vertical") and all(.items[].risks[]; .code!="italic")'
+doc insertitalic "<w:p>$(run 'We recorded ')$(run fresh '<w:i/>')$(run ' values.')</w:p>"
+doc insertplain "$(p 'We recorded fresh values.')"
+verify insertitalic noinsert insertplain 1 'any(.items[]; .category=="format" and .status=="extra" and
+    any(.parts[]; .suggestion==null and .base.value=="开启" and .result.value=="关闭") and any(.risks[]; .code=="italic"))'
+verify noinsert insertitalic insertplain 1 'any(.items[]; .status=="rejected" and any(.risks[]; .code=="italic"))'
+doc noindex "$(p 'We recorded HO values.')"
+verify noindex insertsub insertsimple 1 'any(.items[]; .status=="rejected" and any(.risks[]; .code=="vertical"))'
+doc twowater "<w:p>$(run 'We recorded H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O and H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O values.')</w:p>"
+doc lastwater "<w:p>$(run 'We recorded H2O and H')$(run 2 '<w:vertAlign w:val="subscript"/>')$(run 'O values.')</w:p>"
+verify noinsert twowater lastwater 1 'any(.items[]; .category=="format" and .status=="partial" and
+   (.parts|length)==2 and .parts[0].status=="rejected" and .parts[1].status=="accepted" and .parts[0].result.start<.parts[1].result.start)'
 doc number "$(p 'y = 1.5×10⁻³ K')"
 doc exponent "$(p 'y = 1.5×10³ K')"
 doc unit "$(p 'y = 1.5×10⁻³ Pa')"
@@ -176,6 +203,9 @@ pair(){
   jq -e "$4" "$tmp/check" >/dev/null
 }
 pair base proposal 1 'any(.changes[].risks[];.code=="number") and any(.changes[].risks[];.code=="italic")'
+jq -e 'any(.changes[]; .category=="content" and ([.reviewSpans[].before.start]==[0,14]) and
+    ([.reviewSpans[].after.start]==[0,13])) and
+    any(.changes[].reviewSpans[]?; .property=="斜体" and .before.value=="开启" and .after.value=="关闭")' "$tmp/check"
 grep -q '局部文字' "$tmp/pair/index.html"
 pair plain fontsize 0 '.summary.total==0'
 pair flat water 1 'any(.changes[].risks[];.code=="vertical")'

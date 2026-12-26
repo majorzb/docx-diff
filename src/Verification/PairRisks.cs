@@ -11,8 +11,7 @@ internal sealed partial class Verifier
     {
         var scan=new Verifier(pair,pair,null);
         scan.CompareChanges();
-        var found=scan.items.Where(i=>i.Risks.Length>0)
-            .ToLookup(i=>(i.BaseAnchor,i.ResultAnchor));
+        var found=scan.items.ToLookup(i=>(i.BaseAnchor,i.ResultAnchor));
         var formats=pair.Report.Changes.Where(c=>c.Category==ChangeCategory.Format)
             .Select(c=>(c.BeforeAnchor,c.AfterAnchor)).ToHashSet();
         foreach(var change in pair.Report.Changes)
@@ -27,12 +26,16 @@ internal sealed partial class Verifier
                 Aspect.Media=>change.Category==ChangeCategory.Media,
                 _=>false
             };
-            var notes=Ordinary(change)
-                ? found[key].Where(i=>Applies(i.Category)).SelectMany(i=>i.Risks)
-                : scan.StructureRisks(change);
+            var items=Ordinary(change)?found[key].Where(i=>Applies(i.Category)).ToArray():[];
+            var notes=Ordinary(change) ? items.SelectMany(i=>i.Risks) : scan.StructureRisks(change);
             var risks=notes.DistinctBy(r=>r.Code).ToArray();
-            if(risks.Length!=0) yield return change with { Risks=risks };
-            else if(!risksOnly) yield return change;
+            if(risksOnly && risks.Length==0) continue;
+            static ReviewRange? Range(Evidence? value,Aspect aspect)=>value is {Start:int start,Length:int length} ?
+                new(start,length,aspect==Aspect.Format ? value.Value : null) : null;
+            var spans=items.Where(i=>i.Category is Aspect.Text or Aspect.Format)
+                .SelectMany(i=>i.Parts.Select(f=>new ReviewSpan(f.Property,Range(f.Base,i.Category),Range(f.Result,i.Category))))
+                .Where(p=>p.Before!=null || p.After!=null).ToArray();
+            yield return change with { Risks=risks.Length==0?null:risks,ReviewSpans=spans.Length==0?null:spans };
         }
     }
 }
