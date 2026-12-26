@@ -35,6 +35,8 @@
 
 独立窗口和侧栏共用 WPF 阅读界面。布局来自嵌入程序的 `word/Review.xaml`，原文只作为文字显示。Word 组件通过 `ElementHost` 将同一界面放入 VSTO 任务窗格所需的 Windows Forms 控件中。
 
+设计文档的三张截图来自带合成示例的离线测试。更新界面后，核对 `word/bin/` 中的 `preview-home.png`、`preview-desktop.png` 和 `preview-risk.png`，再将对应文件复制到 `docs/images/`。
+
 ## 回归测试
 
 `./test.sh` 运行以下十组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
