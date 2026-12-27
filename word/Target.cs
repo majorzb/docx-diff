@@ -47,11 +47,20 @@ namespace DocxDiff.WordReview
             return new Target(context, offset, length, !left && !right);
         }
 
+        // The extractor displays NBSP as a space. Only use a length-preserving
+        // substitution for the context, and test uniqueness after normalizing.
+        private static string ContextText(string text)
+        {
+            return text == null ? null : text.Replace('\u00a0', ' ');
+        }
+
         public int Locate(string body)
         {
             if (String.IsNullOrEmpty(body)) return -1;
-            int start = body.IndexOf(Context, StringComparison.Ordinal);
-            if (start < 0 || start != body.LastIndexOf(Context, StringComparison.Ordinal)) return -1;
+            body = ContextText(body);
+            string key = ContextText(Context);
+            int start = body.IndexOf(key, StringComparison.Ordinal);
+            if (start < 0 || start != body.LastIndexOf(key, StringComparison.Ordinal)) return -1;
             int end = start + Context.Length;
             if (fullParagraph && ((start > 0 && body[start - 1] != '\r' && body[start - 1] != '\a') ||
                 (end < body.Length && body[end] != '\r'))) return -1;
@@ -60,7 +69,7 @@ namespace DocxDiff.WordReview
 
         public bool Matches(string full, string selected)
         {
-            return Context == full && Context.Substring(Offset, Length) == selected;
+            return ContextText(Context) == ContextText(full) && Context.Substring(Offset, Length) == selected;
         }
     }
 

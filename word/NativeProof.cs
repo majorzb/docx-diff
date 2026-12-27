@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -80,27 +81,37 @@ namespace DocxDiff.WordReview
                 !para.Descendants().Any(e => e != change && IsRevision(e));
         }
 
-        // A field may begin outside this paragraph. Ignore markers for
-        // finished fields but do not edit text inside a multi-paragraph one.
+        // Word can place a start marker directly under the body and its end
+        // inside a paragraph. Count both levels, pairing ranges by kind and ID.
         private static bool CrossesBoundary(XElement para)
         {
-            int fields = 0, bookmarks = 0, comments = 0, permissions = 0;
-            foreach (var node in para.ElementsBeforeSelf().Descendants())
+            int fields = 0;
+            var open = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var node in para.ElementsBeforeSelf().DescendantsAndSelf())
             {
+                if (node.Name.Namespace != W) continue;
                 if (node.Name == W + "fldChar")
                 {
                     string t = (string)node.Attribute(W + "fldCharType");
                     if (t == "begin") fields++;
-                    if (t == "end") fields--;
+                    if (t == "end" && --fields < 0) return true;
+                    continue;
                 }
-                if (node.Name == W + "bookmarkStart") bookmarks++;
-                if (node.Name == W + "bookmarkEnd") bookmarks--;
-                if (node.Name == W + "commentRangeStart") comments++;
-                if (node.Name == W + "commentRangeEnd") comments--;
-                if (node.Name == W + "permStart") permissions++;
-                if (node.Name == W + "permEnd") permissions--;
+                string kind;
+                switch (node.Name.LocalName)
+                {
+                    case "bookmarkStart": case "bookmarkEnd": kind = "bookmark"; break;
+                    case "commentRangeStart": case "commentRangeEnd": kind = "comment"; break;
+                    case "permStart": case "permEnd": kind = "permission"; break;
+                    default: continue;
+                }
+                string id = (string)node.Attribute(W + "id");
+                if (String.IsNullOrWhiteSpace(id)) return true;
+                string key = kind + ":" + id;
+                bool start = node.Name.LocalName.EndsWith("Start", StringComparison.Ordinal);
+                if (!(start ? open.Add(key) : open.Remove(key))) return true;
             }
-            return fields != 0 || bookmarks != 0 || comments != 0 || permissions != 0;
+            return fields != 0 || open.Count != 0;
         }
 
         internal static NativeProof Match(string path, bool insert, string author, string change)
@@ -125,7 +136,7 @@ namespace DocxDiff.WordReview
         {
             var body = ReadBody(path);
             var para = body.Elements().ElementAtOrDefault(block);
-            return para != null && PlainLine(para, null) &&
+            return para != null && PlainLine(para, null) && !CrossesBoundary(para) &&
                 String.Concat(para.Elements(W + "r").Select(r => r.Value)) == Outcome(accept) &&
                 body.Descendants().Where(IsRevision).Select(Signature).SequenceEqual(remaining);
         }

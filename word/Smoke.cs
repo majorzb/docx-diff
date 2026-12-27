@@ -125,6 +125,13 @@ namespace DocxDiff.WordReview
             Assert(target.Locate("中文😀\r中文😀\r") == -1, "Repeated paragraph");
             Assert(target.Locate("xx中文😀\r") == -1, "Suffix match");
             Assert(target.Locate("中文😀尾\r") == -1, "Prefix match");
+            var spaced = Target.Paragraph(p, "Fig. 1 changed", 7, 7);
+            Assert(spaced.Locate("Fig.\u00a01 changed\r") == 0 &&
+                spaced.Matches("Fig.\u00a01 changed", "changed"), "NBSP in context preserves offsets");
+            Assert(spaced.Locate("Fig.\u00a01 changed\rFig. 1 changed\r") < 0,
+                "A normalized duplicate is ambiguous");
+            Assert(!Target.Paragraph(p, "A B").Matches("A\u00a0B", "A\u00a0B"),
+                "The actual selection must match literally");
             Assert(Target.Paragraph("header[0001]/p[0001]", "a") == null, "Header navigation");
             Assert(Target.Paragraph("body/t[0001]/r[0001]/c[0001]/p[0001]", "a") == null, "Table navigation");
             Assert(Target.Paragraph(p, "a\a") == null && Target.Paragraph(p, null) == null, "Controls/deletion");
@@ -231,9 +238,18 @@ namespace DocxDiff.WordReview
             Assert(NativeProof.Match(tracked, false, "Test", " B") == null, "Revision type mismatch");
             const string insert = "<w:ins w:id='2' w:author='Test'><w:r><w:t>change</w:t></w:r></w:ins>";
             const string para = "<w:p>" + insert + "</w:p>";
+            const string closed = "<w:bookmarkStart w:id='3'/><w:p><w:bookmarkEnd w:id='3'/></w:p>";
+            string complete = Document(template, dir, "前文书签闭合", closed + para);
+            Assert(NativeProof.Match(complete, true, "Test", "change") != null,
+                "A completed bookmark may start directly under the body");
             string[] cases = { para + para, "<w:tbl><w:tr><w:tc>" + para + "</w:tc></w:tr></w:tbl>",
                 "<w:p><w:hyperlink>" + insert + "</w:hyperlink></w:p>",
                 "<w:p><w:bookmarkStart w:id='1'/></w:p>" + para + "<w:p><w:bookmarkEnd w:id='1'/></w:p>",
+                closed + "<w:bookmarkStart w:id='4'/>" + para + "<w:bookmarkEnd w:id='4'/>",
+                "<w:bookmarkStart w:id='1'/><w:p><w:bookmarkEnd w:id='2'/></w:p>" + para,
+                "<w:bookmarkEnd w:id='1'/><w:bookmarkStart w:id='1'/>" + para,
+                "<w:commentRangeStart w:id='1'/>" + para + "<w:commentRangeEnd w:id='1'/>",
+                "<w:permStart w:id='1'/>" + para + "<w:permEnd w:id='1'/>",
                 "<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r></w:p>" + para,
                 "<w:p><w:del w:author='Test'><w:r><w:delText>a</w:delText></w:r></w:del>" + insert + "</w:p>",
                 "<w:p>" + insert + "<w:r><w:footnoteReference w:id='2'/></w:r></w:p>" };

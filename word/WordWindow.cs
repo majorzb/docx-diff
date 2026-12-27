@@ -45,25 +45,50 @@ namespace DocxDiff.WordReview
                 return Path.GetFullPath(path);
             }
 
+            // A hyperlink's field code occupies Word positions but is normally
+            // absent from Range.Text. Project the visible prefix into the main
+            // story without changing Word's Find settings or the selection.
+            private int Position(Word.Range body, string text, int offset)
+            {
+                int first = body.Start, limit = body.End;
+                int candidate = first + offset;
+                for (int attempt = 0; attempt < 12 && candidate >= first && candidate <= limit; attempt++)
+                {
+                    string prefix = document.Range(first, candidate).Text ?? "";
+                    if (prefix.Length == offset)
+                        return text.StartsWith(prefix, StringComparison.Ordinal) ? candidate : -1;
+                    candidate += offset - prefix.Length;
+                }
+                return -1;
+            }
+
             public bool Select(Target target)
             {
-                // Word positions can diverge from plain text, e.g. fields,
-                // hidden runs, table marks and supplementary characters.
                 string path = SavedPath();
                 try
                 {
                     var body = document.Content;
-                    int offset = target.Locate(body.Text);
+                    string text = body.Text;
+                    int offset = target.Locate(text);
                     if (offset < 0) return false;
-                    int start = body.Start + offset;
-                    if (start + target.Context.Length > body.End) return false;
-                    var excerpt = document.Range(start, start + target.Context.Length);
-                    if (excerpt.StoryType != Word.WdStoryType.wdMainTextStory ||
-                        excerpt.Tables.Count > 0 || excerpt.Fields.Count > 0 || excerpt.Revisions.Count > 0)
-                        return false;
-                    int first = start + target.Offset;
+                    int first = Position(body, text, offset + target.Offset);
+                    if (first < body.Start || first > body.End - target.Length) return false;
                     var word = document.Range(first, first + target.Length);
-                    if (!target.Matches(excerpt.Text, word.Text) || path != SavedPath()) return false;
+                    if (word.StoryType != Word.WdStoryType.wdMainTextStory || word.Paragraphs.Count != 1 ||
+                        word.Tables.Count != 0 || word.Fields.Count != 0 || word.Hyperlinks.Count != 0 ||
+                        word.OMaths.Count != 0 || word.InlineShapes.Count != 0 ||
+                        (bool)word.get_Information(Word.WdInformation.wdInFieldCode) ||
+                        (bool)word.get_Information(Word.WdInformation.wdInFieldResult))
+                        return false;
+                    // Check the containing paragraph again in Word. A field
+                    // elsewhere on the same line may shift the selected span.
+                    var line = word.Paragraphs[1].Range;
+                    if (line.Revisions.Count != 0) return false;
+                    string paragraph = line.Text;
+                    int local = target.Locate(paragraph);
+                    if (local < 0 || (document.Range(line.Start, first).Text ?? "").Length != local + target.Offset ||
+                        !target.Matches(paragraph.Substring(local, target.Context.Length), word.Text) ||
+                        path != SavedPath()) return false;
                     word.Select();
                     return true;
                 }

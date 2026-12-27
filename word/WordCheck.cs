@@ -223,6 +223,39 @@ namespace DocxDiff.WordReview
             }
         }
 
+        private static void TestLinkedText(Word.Application app, string dir)
+        {
+            const string caption = "See Fig.\u00a01 for the updated rate.";
+            const string after = "Text following two references.";
+            Word.Document doc = null;
+            try
+            {
+                doc = app.Documents.Add(Visible: true);
+                doc.TrackRevisions = false;
+                doc.Content.Text = "Source link\r" + caption + "\r" + after;
+                doc.Bookmarks.Add("source", doc.Range(0, 6));
+                doc.Hyperlinks.Add(doc.Range(16, 22), Address: "", SubAddress: "source");
+                doc.Hyperlinks.Add(doc.Range(7, 11), Address: "", SubAddress: "source");
+                Save(doc, Path.Combine(dir, "段内链接.docx"));
+                var view = doc.Windows[1];
+                var bound = new WordHost.BoundWindow(view);
+                string line = caption.Replace('\u00a0', ' ');
+                var target = Target.Paragraph("body/p[0002]", line, line.IndexOf("updated", StringComparison.Ordinal), 7);
+                Check(doc.Content.End > doc.Content.Text.Length && bound.Select(target) &&
+                    view.Selection.Text == "updated", "select exact plain text after a hyperlink on the same line");
+                Check(!bound.Select(Target.Paragraph("body/p[0002]", line, 5, 2)) &&
+                    view.Selection.Text == "updated", "do not select inside a hyperlink result");
+                Check(!bound.Select(Target.Paragraph("body/p[0002]", line, 2, 11)) &&
+                    view.Selection.Text == "updated", "do not cross a hyperlink");
+                Check(bound.Select(Target.Paragraph("body/p[0003]", after)) && view.Selection.Text == after &&
+                    doc.Saved, "position after earlier fields preserves the document");
+            }
+            finally
+            {
+                if (doc != null) ((Word._Document)doc).Close(Word.WdSaveOptions.wdDoNotSaveChanges);
+            }
+        }
+
         private static void Test(string cli, string dir)
         {
             var before = Process.GetProcessesByName("WINWORD").Select(p => p.Id).ToArray();
@@ -322,6 +355,7 @@ namespace DocxDiff.WordReview
                     Check(((TextBlock)pane.View.FindName("Title")).Text.Contains("另存稿.docx"), "refresh Save As with new title");
                 }
                 Check(doc.Saved, "final selection leaves document saved");
+                TestLinkedText(app, dir);
                 TestWork(app, dir, cli);
                 TestSuggestions(app, dir, cli);
             }

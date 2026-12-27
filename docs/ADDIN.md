@@ -1,6 +1,6 @@
 # Word 文稿审阅插件
 
-适用于 Windows x64、64 位桌面 Word 和 .NET Framework 4.8。需要 Office 和 Word 互操作程序集。已在 Word 16.0 上使用合成稿测试。独立审阅窗口可另行使用。
+适用于 Windows x64、64 位桌面 Word 和 .NET Framework 4.8。需要 Office 和 Word 互操作程序集。已在 Word 16.0 上使用合成稿和论文历史副本测试。独立审阅窗口可另行使用。
 
 ## 启用与卸载
 
