@@ -54,19 +54,31 @@ if ($WithExample) {
     }
 }
 
+function Find-OfficeReference([string]$assembly) {
+    # Build agents can have Visual Studio's Office reference assemblies without Word.
+    $paths = @(
+        "$env:SystemRoot\assembly\GAC_MSIL\$assembly\*\$assembly.dll"
+        "$env:SystemRoot\assembly\GAC\$assembly\*\$assembly.dll"
+        "$env:SystemRoot\Microsoft.NET\assembly\GAC_MSIL\$assembly\*\$assembly.dll"
+    )
+    foreach ($base in @("${env:ProgramFiles(x86)}", $env:ProgramFiles)) {
+        $vs = "$base\Microsoft Visual Studio"
+        $paths += "$vs\Shared\Visual Studio Tools for Office\PIA\Office15\$assembly.dll"
+        $paths += "$vs\2022\*\Common7\IDE\PublicAssemblies\$assembly.dll"
+    }
+    foreach ($path in $paths) {
+        $ref = Get-Item -Path $path -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($ref) { return $ref.FullName }
+    }
+    throw "Missing Office reference $assembly. Install the Visual Studio Office development tools."
+}
+
 if ($WithVsto -or $WordTest -or $Addin -or $AddinTest) {
     $assemblies = @('office', 'Microsoft.Office.Interop.Word')
     if ($WithVsto -or $WordTest) {
         $assemblies += @('Microsoft.Office.Tools', 'Microsoft.Office.Tools.Common', 'Microsoft.VisualStudio.Tools.Applications.Runtime')
     }
-    $refs = foreach ($assembly in $assemblies) {
-        $gac = if ($assembly -in 'office', 'Microsoft.Office.Interop.Word') {
-            "$env:SystemRoot\assembly\GAC_MSIL"
-        } else { "$env:SystemRoot\Microsoft.NET\assembly\GAC_MSIL" }
-        $ref = Get-Item -Path "$gac\$assembly\*\$assembly.dll" | Sort-Object FullName -Descending | Select-Object -First 1
-        if (!$ref) { throw "Missing Office reference $assembly" }
-        $ref.FullName
-    }
+    $refs = foreach ($assembly in $assemblies) { Find-OfficeReference $assembly }
 }
 
 if ($WithVsto -or $WordTest) {
@@ -82,9 +94,7 @@ if ($WithVsto -or $WordTest) {
 if ($Addin -or $AddinTest) {
     $plugin = Join-Path $bin 'addin'
     [void][IO.Directory]::CreateDirectory($plugin)
-    $ext = Get-Item -Path "$env:SystemRoot\assembly\GAC\Extensibility\*\extensibility.dll" | Sort-Object FullName -Descending | Select-Object -First 1
-    if (!$ext) { throw 'Missing Extensibility.dll.' }
-    $pia = @($refs[0], $refs[1], $ext.FullName)
+    $pia = @($refs[0], $refs[1], (Find-OfficeReference 'Extensibility'))
     Build-ReviewAssembly library (Join-Path $plugin 'DocxDiff.Addin.dll') 'addin\Connect.cs' $pia
     $registration = @('/nologo','/langversion:5','/optimize+','/platform:x64','/codepage:65001',
         "$here\addin\Identity.cs","$here\addin\Registration.cs")

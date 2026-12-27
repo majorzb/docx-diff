@@ -1,0 +1,97 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cli:
+    name: CLI · Linux and Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Set development version
+        run: echo "RELEASE_TAG=v0.0.0-ci.${GITHUB_RUN_NUMBER}.g${GITHUB_SHA:0:10}" >> "$GITHUB_ENV"
+      - name: Build both CLI packages
+        run: ./build.sh
+      - name: Run public tests
+        run: ./test.sh
+      - name: Generate and verify the synthetic example
+        run: ./tests/example.sh
+      - name: Upload Linux CLI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/docx-diff-linux-x64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Windows CLI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/docx-diff-win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Transfer example to Windows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docx-diff-example
+          path: examples/verify/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows · Standalone and Word add-in
+    needs: cli
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the tested Windows CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docx-diff-win-x64.zip
+          path: dist
+          skip-decompress: true
+      - name: Download the verified example
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docx-diff-example
+          path: examples/verify
+      - name: Build packages and run offline checks
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath dist/docx-diff-win-x64.zip -DestinationPath dist/win-x64
+          ./word/build.ps1 -Addin -WithExample -Test -Package
+      - name: Upload standalone review app with example
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/docx-diff-review-win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Word add-in and setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/docx-diff-addin-win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

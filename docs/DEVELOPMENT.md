@@ -42,7 +42,7 @@
 
 ## 回归测试
 
-`./test.sh` 运行以下十组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
+`./test.sh` 运行以下十一组公开测试。单独运行一组时使用 `./test.sh tables` 等命令。
 
 | 测试组 | 覆盖范围 |
 | --- | --- |
@@ -83,6 +83,14 @@ dotnet run --project tests/revision-views -c Release -- /path/to/pairs > verify.
 - [src/Report](../src/Report) 包含离线 HTML 模板和报告生成代码。
 - [word](../word) 包含 Windows 独立窗口、Word 加载项、VSTO 适配器、构建脚本和测试。
 - [vendor/DocRefract.Core](../vendor/DocRefract.Core) 是基于 [DocRefract v0.2.4](https://github.com/jinyounghub/docrefract/tree/v0.2.4) 修改的 DOCX 比较核心。许可见 [licenses](../licenses)。
+
+## 自动构建
+
+推送到 `main` 或向它提交、更新 PR 时，[Build and test](https://github.com/uahqmbbbu/docx-diff/actions/workflows/build.yml) 自动运行。也可在 Actions 中点 **Run workflow**。开发版使用 `v0.0.0-ci.<构建编号>.g<提交号前十位>`，不创建标签或 Release。
+
+Ubuntu 构建 Linux 和 Windows 命令行包，运行全部公开测试并生成合成示例。Windows 使用同一份命令行包和示例，编译独立版与 Word 插件，运行离线界面测试。插件编译可使用 Visual Studio 的 Office 开发工具提供的引用程序集。真实 Word 的加载、定位和修订操作仍需本机验证。
+
+登录 GitHub，在成功构建的 **Artifacts** 中下载四个程序包或单独的合成示例 `docx-diff-example`。构建产物保留 14 天。
 
 ## 发布
 

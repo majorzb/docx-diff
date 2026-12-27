@@ -2,13 +2,18 @@
 
 在本地比较两份 Word 文档，生成可离线查看的 HTML 对照报告和供脚本读取的 JSON。无需安装 Word，也不会改写原稿或改稿。
 
-[下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
+[下载预发布版](https://github.com/uahqmbbbu/docx-diff/releases) · [下载开发版](https://github.com/uahqmbbbu/docx-diff/actions/workflows/build.yml?query=branch%3Amain) · [Agent 使用说明](docs/AGENT.md) · [JSON 与比较范围](docs/REPORT.md) · [设计与进展](docs/ROADMAP.md) · [构建和测试](docs/DEVELOPMENT.md)
 
-本地开发版提供 [Word 插件](docs/ADDIN.md)和 [Windows 独立窗口](docs/WORD.md)。在 64 位桌面 Word 中，可从“文稿审阅”打开侧栏，定位正文，在新建的工作副本上逐条处理原生修订。独立窗口可双击 `docx-diff-review.exe` 直接运行，点“打开示例”体验[三稿复核界面](docs/ROADMAP.md#windows-阅读界面)。两种入口均支持版本时间线和结构化 AI 建议。两个开发包尚未发布到 Releases。
+登录 GitHub，点击“下载开发版”，打开 `main` 最近一次成功构建，在 **Artifacts** 下载所需的包。开发包保留 14 天。
+
+- [Windows 独立版](docs/WORD.md) · 解压 `docx-diff-review-win-x64.zip`，双击 `docx-diff-review.exe`，点“打开示例”体验[三稿复核](docs/ROADMAP.md#windows-阅读界面)。无需安装 Word。
+- [Word 插件](docs/ADDIN.md) · 解压 `docx-diff-addin-win-x64.zip`，按包内说明启用。在 64 位桌面 Word 中，从“文稿审阅”打开侧栏，定位正文，在工作副本上逐条处理原生修订。
+
+两种入口均支持版本时间线和结构化 AI 建议。开发包尚未签名。
 
 ## 快速开始
 
-从 Releases 的 **Assets** 下载对应平台的压缩包。两个版本都自带 .NET 10 运行时。解压后在程序所在目录打开终端，按**原稿在前、改稿在后**的顺序传入文件路径。
+从 Releases 的 **Assets** 或开发版的 **Artifacts** 下载对应平台的命令行包。两个平台都自带 .NET 10 运行时。解压后在程序所在目录打开终端，按**原稿在前、改稿在后**的顺序传入文件路径。
 
 **Windows x64** · `docx-diff-win-x64.zip`
 
@@ -28,7 +33,7 @@
 
 ## 读取 Word 修订
 
-以下命令需要包含 P1 的本地构建，已发布的 Beta.5 尚不支持。
+以下命令需要开发版，已发布的 Beta.5 尚不支持。
 
 查看一份文档中尚未处理的修订，比较模拟全部拒绝和全部接受后的内容。
 
@@ -48,7 +53,7 @@
 
 ## 预览结构化 AI 建议
 
-本地开发版可以从已确认的基准稿导出普通正文，接收外部生成的 JSON 建议，按选定编号另存为新 DOCX。分享前请先核对导出内容。程序不会联网发送文稿。
+开发版可以从已确认的基准稿导出普通正文，接收外部生成的 JSON 建议，按选定编号另存为新 DOCX。分享前请先核对导出内容。程序不会联网发送文稿。
 
 ```bash
 ./docx-diff suggest prepare "基准稿.docx" --out "上下文.json"
@@ -59,7 +64,7 @@
 
 ## 先核查敏感改动
 
-本地开发版可以筛出需要核实的数值、上下标、局部斜体、公式、引用和表格等变化。两稿比较和修订对照都支持此参数。
+开发版可以筛出需要核实的数值、上下标、局部斜体、公式、引用和表格等变化。两稿比较和修订对照都支持此参数。
 
 ```bash
 ./docx-diff "原稿.docx" "建议稿.docx" --risks --out "建议核查"
@@ -70,7 +75,7 @@
 
 ## 三稿复核
 
-在本地开发版中，按基准稿、建议稿、结果稿的顺序复核一次审阅。Beta.5 尚未包含此命令。
+在开发版中，按基准稿、建议稿、结果稿的顺序复核一次审阅。Beta.5 尚未包含此命令。
 
 ```bash
 ./docx-diff verify "交给 AI 的版本.docx" "AI 建议稿.docx" "人工确认稿.docx" --out "复核"
